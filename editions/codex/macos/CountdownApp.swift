@@ -1,0 +1,120 @@
+import AppKit
+
+func check(_ ok: @autoclosure () -> Bool, _ message: String) {
+    if !ok() {
+        FileHandle.standardError.write(Data(("FAILED: " + message + "\n").utf8))
+        exit(1)
+    }
+}
+
+func calendarChecks() {
+    let utc = TimeZone(secondsFromGMT: 0)!
+    let zero = Date(timeIntervalSince1970: 1798761600)
+    func at(_ seconds: TimeInterval) -> YearUsage {
+        return YearUsage(now: zero.addingTimeInterval(seconds), timeZone: utc)
+    }
+    check(at(-31536000).annualLeft == 1, "Year start")
+    check(at(-15768000).annualLeft == 0.5, "Year midpoint")
+    check(at(-0.5).timeText == "00d 00:00:01", "Last second")
+    check(at(0).timeText == "00d 00:00:00", "Midnight")
+    check(at(1).msSinceTarget == 1000 && at(1).annualLeft == 0 && at(1).dailyLeft == 0, "Year complete")
+    check(YearUsage.percent(0.006438) == "0.64%" && YearUsage.percent(0.000001) == "<0.01%", "Percent label")
+    let india = YearUsage(now: zero.addingTimeInterval(-19800), timeZone: TimeZone(identifier: "Asia/Kolkata")!)
+    check(india.msLeft == 0 && india.zone == "UTC+05:30", "Local rollover")
+    let ny = TimeZone(identifier: "America/New_York")!
+    let summer = YearUsage(now: zero.addingTimeInterval(-15768000), timeZone: ny)
+    check(summer.zone == "UTC-05:00" && summer.msLeft == 15786000000, "Target time zone offset")
+    let spring = ISO8601DateFormatter().date(from: "2026-03-08T16:00:00Z")!
+    check(abs(YearUsage(now: spring, timeZone: ny).dailyLeft - 12.0 / 23) < 1e-9, "Daylight saving time")
+    check(Readout(spring, zone: ny).elapsed == 66, "Short day count")
+    let fall = ISO8601DateFormatter().date(from: "2026-11-02T04:50:00Z")!
+    check(Readout(fall, zone: ny).elapsed == 304, "Long day count")
+    check(Readout(zero, zone: utc).elapsed == 365, "All days lit")
+    let last = Readout(zero.addingTimeInterval(-0.5), zone: utc)
+    check(last.clock(chinese: false) == "00:00:01" && last.percent == "<0.01%", "Last moment")
+    check(last.elapsed == 364, "One cell remains")
+    check(Readout(zero.addingTimeInterval(-31536000), zone: utc).elapsed == 0, "Empty grid")
+}
+
+@MainActor
+func previewChecks(_ output: URL) throws {
+    try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+    let atlas = DotAtlas()
+    for clip in DotClip.allCases {
+        check(atlas.cell(clip, frame: 0)?.width == 192, clip.rawValue + " first frame")
+        check(atlas.cell(clip, frame: clip.frames - 1)?.height == 192, clip.rawValue + " last frame")
+    }
+    let rect = NSRect(origin: .zero, size: WidgetView.small)
+    let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+    window.isOpaque = false
+    window.backgroundColor = .clear
+    let view = WidgetView(frame: rect)
+    window.contentView = view
+    check(view.hitsBubble(NSPoint(x: 192, y: 45)), "Bubble target")
+    check(!view.hitsBubble(NSPoint(x: 45, y: 45)), "Drag area")
+    let sample = ISO8601DateFormatter().date(from: "2026-10-12T15:34:16Z")!
+    let time = ProcessInfo.processInfo.systemUptime + 4.25
+    view.update(now: sample, time: time)
+    func snapshot(_ name: String) throws -> Data {
+        let size = view.logicalSize
+        window.setContentSize(size)
+        view.setFrameSize(size)
+        view.needsDisplay = true
+        let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2),
+            pixelsHigh: Int(size.height * 2), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+            isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        bitmap.size = size
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        let data = bitmap.representation(using: .png, properties: [:])!
+        check(data.count > 6000, "Empty render " + name)
+        try data.write(to: output.appendingPathComponent(name + ".png"))
+        return data
+    }
+    let first = try snapshot("macos")
+    view.toggle()
+    view.update(now: sample, time: time + 0.1)
+    check(view.expanded && view.logicalSize == WidgetView.large, "Expanded layout")
+    view.update(now: sample, time: time + 0.76)
+    check(view.day(at: NSPoint(x: 114, y: 135)) == 0, "First tile")
+    check(view.day(at: NSPoint(x: 374, y: 135)) == 364, "Last tile")
+    check(view.day(at: NSPoint(x: 114, y: 120)) == nil, "Blank before January 1")
+    let expanded = try snapshot("macos-expanded")
+    check(first != expanded, "Expansion")
+    view.dark = false
+    view.chinese = true
+    let light = try snapshot("macos-light")
+    check(light != expanded, "Language and light mode")
+    view.update(now: Date(timeIntervalSince1970: 1798761600.22), time: time + 5)
+    _ = try snapshot("macos-midnight")
+    view.motion = false
+    view.toggle()
+    check(view.logicalSize == WidgetView.small, "Instant collapse")
+}
+
+@main
+struct CountdownApp {
+    @MainActor
+    static func main() throws {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        let args = CommandLine.arguments
+        if args.count > 1 && args[1] == "--self-test" {
+            calendarChecks()
+            let path = args.count > 2 ? args[2] : NSTemporaryDirectory()
+            try previewChecks(URL(fileURLWithPath: path, isDirectory: true))
+            print("Calendar, animation assets, controls and offscreen rendering passed.")
+            exit(0)
+        }
+        let host = WidgetHost()
+        app.delegate = host
+        if args.contains("--smoke-test") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                check(app.windows.contains { $0.isVisible && $0.frame.width >= 250 && $0.frame.height >= 75 },
+                      "Desktop widget did not appear")
+                print("Desktop panel opened.")
+                exit(0)
+            }
+        }
+        withExtendedLifetime(host) { app.run() }
+    }
+}

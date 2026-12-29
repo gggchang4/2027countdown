@@ -1,7 +1,7 @@
 # Windows PowerShell 5.1 or PowerShell 7, .NET Framework 4.8 (x64).
 [CmdletBinding()]
 param(
-    [ValidateSet('claude')]
+    [ValidateSet('claude', 'codex')]
     [string] $Edition = 'claude',
     [switch] $Run,
     [switch] $Test,
@@ -11,6 +11,8 @@ param(
     [string] $FontDirectory
 )
 $ErrorActionPreference = 'Stop'
+$Edition = $Edition.ToLowerInvariant()
+if ($Edition -eq 'codex' -and $FontDirectory) { throw 'Codex uses the Windows system UI font.' }
 if ($Package -and $FontDirectory) { throw 'Release packages use system fonts.' }
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (!(Test-Path -LiteralPath $compiler)) { throw 'Install .NET Framework 4.8 on Windows x64.' }
@@ -57,9 +59,11 @@ if ($Test -or $Network -or $Surface -or $Package) {
     }
 }
 
-$application = Join-Path $outputPath '2027.exe'
+$appName = if ($Edition -eq 'codex') { '2027-Codex' } else { '2027' }
+$packageName = if ($Edition -eq 'codex') { 'Countdown2027-Codex' } else { 'Countdown2027' }
+$application = Join-Path $outputPath "$appName.exe"
 if ($Run -and (Test-Path -LiteralPath $application)) {
-    $running = Get-Process -Name '2027' -ErrorAction SilentlyContinue |
+    $running = Get-Process -Name $appName -ErrorAction SilentlyContinue |
         Where-Object { $_.Path -eq $application }
     if ($running) { Write-Output 'The widget is already running.'; return }
 }
@@ -68,7 +72,7 @@ $appArgs = @('/target:winexe', "/out:$application", "/win32icon:$editionPath\ass
 Invoke-CountdownCompiler ($appArgs + $resources + $shared + $sources)
 Write-Output $application
 if ($Package) {
-    $zip = Join-Path $outputPath 'Countdown2027-Windows-x64.zip'
+    $zip = Join-Path $outputPath "$packageName-Windows-x64.zip"
     Compress-Archive -LiteralPath $application -DestinationPath $zip -Force
     Write-Output $zip
 }

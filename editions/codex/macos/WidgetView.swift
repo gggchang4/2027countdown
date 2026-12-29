@@ -1,0 +1,250 @@
+import AppKit
+import CoreText
+
+private func rgb(_ value: Int) -> NSColor {
+    NSColor(srgbRed: CGFloat((value >> 16) & 255) / 255,
+            green: CGFloat((value >> 8) & 255) / 255,
+            blue: CGFloat(value & 255) / 255, alpha: 1)
+}
+
+// Count calendar days, not 24-hour intervals. The time readout, in contrast,
+// measures the actual number of seconds until local New Year.
+struct Readout {
+    let usage: YearUsage
+    let elapsed: Int
+    let pulseStart: Date
+    let percent: String
+
+    init(_ now: Date, zone: TimeZone = .autoupdatingCurrent) {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let year = calendar.component(.year, from: now)
+        let ordinal = calendar.ordinality(of: .day, in: .year, for: now) ?? 1
+        elapsed = year < 2026 ? 0 : year > 2026 ? 365 : ordinal - 1
+        usage = YearUsage(now: now, timeZone: zone)
+        percent = YearUsage.percent(usage.annualLeft)
+        pulseStart = year == 2026 ? calendar.startOfDay(for: now)
+            : calendar.date(from: DateComponents(year: 2027, month: 1, day: 1))!
+    }
+
+    func clock(chinese: Bool) -> String {
+        let s = (usage.msLeft + 999) / 1000
+        let prefix = s < 86400 ? "" : String(s / 86400) + (chinese ? " 天 " : "d ")
+        return prefix + String(format: "%02lld:%02lld:%02lld", s / 3600 % 24, s / 60 % 60, s % 60)
+    }
+}
+
+final class WidgetView: NSView {
+    static let small = NSSize(width: 324, height: 96)
+    static let large = NSSize(width: 406, height: 199)
+    private let atlas = DotAtlas()
+    private var animation = DotMotion()
+    private var uptime: TimeInterval = ProcessInfo.processInfo.systemUptime
+    private var now = Date()
+    private var sample = Readout(Date())
+    private var age: TimeInterval { now.timeIntervalSince(sample.pulseStart) }
+    private var sampledSecond: Int64?
+    private let names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                         "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    private let lengths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    var dark = true
+    var chinese = false
+    var motion = true
+    var hover: Int? { didSet { if oldValue != hover { needsDisplay = true } } }
+    var zoom: CGFloat = 1
+    var expanded: Bool { animation.expanded }
+    var logicalSize: NSSize { expanded || animation.level > 0 ? Self.large : Self.small }
+    override var isFlipped: Bool { true }
+
+    private var bg: NSColor { rgb(dark ? 0x282828 : 0xffffff) }
+    private var ink: NSColor { rgb(dark ? 0xdfdfdf : 0x1a1c1f) }
+    private var muted: NSColor { (dark ? NSColor.white : ink).withAlphaComponent(0.7) }
+    private var width: CGFloat { 214 + 82 * (1 - pow(1 - animation.level, 1.45)) }
+    private var body: CGRect { CGRect(x: 96, y: 15, width: width, height: 66 + 104 * animation.level) }
+
+    func toggle() {
+        hover = nil
+        animation.toggle(at: uptime, animated: motion)
+    }
+
+    func replay() {
+        motion = true
+        animation.play(.intro, at: ProcessInfo.processInfo.systemUptime)
+    }
+
+    func update(now date: Date, time: TimeInterval, force: Bool = false) {
+        let previous = animation.level
+        animation.update(at: time, animated: motion)
+        uptime = time
+        now = date
+        let second = Int64(floor(date.timeIntervalSince1970))
+        if force || sampledSecond != second {
+            sampledSecond = second
+            sample = Readout(date)
+            needsDisplay = true
+        } else if previous != animation.level || (expanded && age >= 0 && age < 1) {
+            needsDisplay = true
+        } else {
+            setNeedsDisplay(CGRect(x: 0, y: 0, width: 96 * zoom, height: 96 * zoom))
+        }
+    }
+
+    func hitsBubble(_ p: NSPoint) -> Bool {
+        body.contains(CGPoint(x: p.x / zoom, y: p.y / zoom))
+    }
+
+    func day(at p: NSPoint) -> Int? {
+        guard expanded && animation.level == 1 else { return nil }
+        let x = p.x / zoom - 112, y = p.y / zoom - 118
+        guard x >= 0, x < 265, y >= 0, y < 35 else { return nil }
+        let day = Int(x / 5) * 7 + Int(y / 5) - 3
+        return (0..<365).contains(day) ? day : nil
+    }
+
+    @discardableResult
+    private func label(_ g: CGContext, _ text: String, _ x: CGFloat, _ baseline: CGFloat,
+                       _ size: CGFloat, _ color: NSColor, medium: Bool = false,
+                       align: NSTextAlignment = .left) -> CGFloat {
+        let font = NSFont.monospacedDigitSystemFont(ofSize: size, weight: medium ? .medium : .regular)
+        let attributed = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])
+        let line = CTLineCreateWithAttributedString(attributed as CFAttributedString)
+        let span = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+        let left = x - (align == .center ? span / 2 : align == .right ? span : 0)
+        g.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+        g.textPosition = CGPoint(x: left, y: baseline)
+        CTLineDraw(line, g)
+        return left
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let g = NSGraphicsContext.current?.cgContext else { return }
+        g.saveGState()
+        let oldMatrix = g.textMatrix
+        defer { g.restoreGState(); g.textMatrix = oldMatrix }
+        g.clear(dirtyRect)
+        g.scaleBy(x: zoom, y: zoom)
+        let delta = sample.usage.msSinceTarget
+        let pose: (DotClip, Int) = motion && sample.usage.msLeft == 0 && delta < 640
+            ? (.hop, Int(delta / 40)) : animation.pose(at: uptime, animated: motion)
+        if let image = atlas.cell(pose.0, frame: pose.1) {
+            g.saveGState()
+            g.translateBy(x: 0, y: 96)
+            g.scaleBy(x: 1, y: -1)
+            g.interpolationQuality = .high
+            g.draw(image, in: CGRect(x: 0, y: 0, width: 96, height: 96))
+            g.restoreGState()
+        }
+        g.translateBy(x: body.minX, y: body.minY)
+        let rect = CGRect(origin: .zero, size: body.size)
+        let bubble = CGPath(roundedRect: rect, cornerWidth: 17, cornerHeight: 17, transform: nil)
+        g.saveGState()
+        g.setShadow(offset: CGSize(width: 0, height: 4), blur: 10,
+                    color: rgb(0x102139).withAlphaComponent(dark ? 0.24 : 0.13).cgColor)
+        g.setFillColor(bg.cgColor)
+        g.addPath(bubble)
+        g.fillPath()
+        g.restoreGState()
+        g.setFillColor(bg.cgColor)
+        g.move(to: CGPoint(x: 1, y: 24.5))
+        g.addLine(to: CGPoint(x: -6.4, y: 31.8))
+        g.addQuadCurve(to: CGPoint(x: -6.4, y: 34.2), control: CGPoint(x: -7.6, y: 33))
+        g.addLine(to: CGPoint(x: 1, y: 41.5))
+        g.fillPath()
+        g.addPath(bubble)
+        g.clip()
+        drawHeader(g)
+        if animation.level > 0.33 && dirtyRect.maxX > 96 * zoom { drawCalendar(g) }
+    }
+
+    private func drawHeader(_ g: CGContext) {
+        let done = sample.usage.msLeft == 0
+        let title = chinese ? (done ? "新年快乐！" : "距离 2027") : (done ? "Happy 2027!" : "Until 2027")
+        label(g, title, 15, 24, 13, muted)
+        label(g, sample.clock(chinese: chinese), 15, 51, 18, ink, medium: true)
+        let fraction = chinese ? "剩余 " + sample.percent : sample.percent + " left"
+        let left = label(g, fraction, width - 14, 24, 13, ink, align: .right)
+        let center = CGPoint(x: left - 13, y: 19.5)
+        let hint = (dark ? NSColor.white : ink).withAlphaComponent(0.5)
+        g.setStrokeColor(hint.cgColor)
+        g.setLineWidth(1.1)
+        g.strokeEllipse(in: CGRect(x: center.x - 5.8, y: center.y - 5.8, width: 11.6, height: 11.6))
+        if sample.usage.annualLeft > 0 {
+            g.setFillColor(ink.cgColor)
+            g.move(to: center)
+            g.addArc(center: center, radius: 4.2, startAngle: -.pi / 2,
+                     endAngle: -.pi / 2 + CGFloat(sample.usage.annualLeft) * 2 * .pi, clockwise: false)
+            g.fillPath()
+        }
+        g.saveGState()
+        g.translateBy(x: width - 22, y: 46)
+        g.rotate(by: animation.level * .pi / 2)
+        g.setLineCap(.round)
+        g.setLineJoin(.round)
+        g.setStrokeColor((expanded ? ink : hint).cgColor)
+        g.setLineWidth(1.3)
+        g.move(to: CGPoint(x: -1.6, y: -3.6))
+        g.addLine(to: CGPoint(x: 2, y: 0))
+        g.addLine(to: CGPoint(x: -1.6, y: 3.6))
+        g.strokePath()
+        g.restoreGState()
+    }
+
+    private func caption() -> (String, String) {
+        if var index = hover {
+            let state = index < sample.elapsed ? 0 : index == sample.elapsed ? 1 : 2
+            for month in 0..<12 {
+                if index < lengths[month] {
+                    let name = chinese ? "\(month + 1)月\(index + 1)日" : "\(names[month]) \(index + 1)"
+                    return (name, (chinese ? ["已过", "今天", "未来"] : ["Past", "Today", "Ahead"])[state])
+                }
+                index -= lengths[month]
+            }
+        }
+        let count = "\(sample.elapsed) / 365"
+        return ("2026", chinese ? "已过 \(count) 天" : count + " days elapsed")
+    }
+
+    private func drawCalendar(_ g: CGContext) {
+        g.setAlpha((animation.level - 0.33) / 0.67)
+        g.translateBy(x: 0, y: -7 * (1 - animation.level))
+        g.setFillColor((dark ? NSColor.white : ink).withAlphaComponent(0.08).cgColor)
+        g.fill(CGRect(x: 15, y: 66, width: 266, height: 1))
+        let info = caption()
+        label(g, info.0, 16, 90, 12, ink, medium: true)
+        label(g, info.1, 280, 90, 12, muted, align: .right)
+        let past = rgb(dark ? 0x65b5ff : 0x339cff)
+        let future = rgb(dark ? 0x494949 : 0xe3e7ec)
+        let active = rgb(dark ? 0xacd9ff : 0x0285ff)
+        func tile(_ index: Int) -> CGRect {
+            let n = index + 3 // Thursday, Jan 1 in a Monday-first calendar.
+            return CGRect(x: CGFloat(16 + n / 7 * 5), y: CGFloat(103 + n % 7 * 5), width: 4, height: 4)
+        }
+        let pulse = motion && age >= 0 && age < 0.95 && sample.elapsed > 0
+        for day in 0..<365 {
+            let color = day < sample.elapsed ? past : day == sample.elapsed ? ink : future
+            let fill = pulse && day == sample.elapsed - 1 ? active : color
+            g.setFillColor(fill.cgColor)
+            g.addPath(CGPath(roundedRect: tile(day), cornerWidth: 1.1, cornerHeight: 1.1, transform: nil))
+            g.fillPath()
+        }
+        g.setLineWidth(1)
+        for day in [sample.elapsed, hover ?? -1] where (0..<365).contains(day) {
+            g.setStrokeColor(bg.cgColor)
+            g.stroke(tile(day).insetBy(dx: -0.5, dy: -0.5))
+            g.setStrokeColor(ink.cgColor)
+            let outline = tile(day).insetBy(dx: -1.5, dy: -1.5)
+            g.addPath(CGPath(roundedRect: outline, cornerWidth: 2, cornerHeight: 2, transform: nil))
+            g.strokePath()
+        }
+        if pulse {
+            let t = CGFloat(age / 0.95)
+            g.setStrokeColor(active.withAlphaComponent(1 - t).cgColor)
+            let inset = -1 - t * 6
+            g.strokeEllipse(in: tile(sample.elapsed - 1).insetBy(dx: inset, dy: inset))
+        }
+        for i in 0..<12 {
+            let month = chinese ? "\(i + 1)月" : names[i]
+            label(g, month, 24 + CGFloat(i) * 22.4, 153, 10, muted, align: .center)
+        }
+    }
+}
