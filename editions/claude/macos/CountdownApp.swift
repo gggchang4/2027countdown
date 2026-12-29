@@ -74,24 +74,30 @@ func previewChecks(_ output: URL) throws {
     _ = try snapshot("macos-midnight")
 }
 
-let app = NSApplication.shared
-app.setActivationPolicy(.accessory)
-let args = CommandLine.arguments
-if args.count > 1 && args[1] == "--self-test" {
-    calendarChecks()
-    let path = args.count > 2 ? args[2] : NSTemporaryDirectory()
-    try previewChecks(URL(fileURLWithPath: path, isDirectory: true))
-    print("Calendar, animation assets, controls and offscreen rendering passed.")
-    exit(0)
-}
-let host = WidgetHost()
-app.delegate = host
-if args.contains("--smoke-test") {
-    DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-        check(app.windows.contains { $0.isVisible && $0.frame.width >= 400 && $0.frame.height >= 160 },
-              "Desktop widget did not appear")
-        print("Desktop panel opened.")
-        exit(0)
+@main
+struct CountdownApp {
+    @MainActor
+    static func main() throws {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        let args = CommandLine.arguments
+        if args.count > 1 && args[1] == "--self-test" {
+            calendarChecks()
+            let path = args.count > 2 ? args[2] : NSTemporaryDirectory()
+            try previewChecks(URL(fileURLWithPath: path, isDirectory: true))
+            print("Calendar, animation assets, controls and offscreen rendering passed.")
+            exit(0)
+        }
+        let host = WidgetHost()
+        app.delegate = host
+        if args.contains("--smoke-test") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                check(app.windows.contains { $0.isVisible && $0.frame.width >= 400 && $0.frame.height >= 160 },
+                      "Desktop widget did not appear")
+                print("Desktop panel opened.")
+                exit(0)
+            }
+        }
+        withExtendedLifetime(host) { app.run() }
     }
 }
-withExtendedLifetime(host) { app.run() }

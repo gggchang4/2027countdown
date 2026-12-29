@@ -15,7 +15,7 @@ cp "$src/assets/"{dial.icns,Clawd.png,Clawd.txt} "$resources/"
 plutil -lint "$app/Contents/Info.plist"
 sdk=$(xcrun --sdk macosx --show-sdk-path)
 for arch in arm64 x86_64; do
-    xcrun --sdk macosx swiftc -swift-version 5 -O -sdk "$sdk" -target "$arch-apple-macos12.0" \
+    xcrun --sdk macosx swiftc -parse-as-library -swift-version 5 -O -sdk "$sdk" -target "$arch-apple-macos12.0" \
         -module-name Countdown2027 -framework AppKit shared/macos/*.swift "$src"/macos/*.swift \
         -o "$temp/$arch"
 done
