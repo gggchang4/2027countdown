@@ -20,7 +20,7 @@ for arch in arm64 x86_64; do
         -o "$temp/$arch"
 done
 xcrun lipo -create "$temp/arm64" "$temp/x86_64" -output "$exe"
-xcrun lipo -verify_arch arm64 x86_64 "$exe"
+xcrun lipo "$exe" -verify_arch arm64 x86_64
 codesign --force --sign - --timestamp=none "$app"
 codesign --verify --strict --verbose=2 "$app"
 ditto -c -k --keepParent --norsrc "$app" "$out/Countdown2027-macOS-universal.zip"
