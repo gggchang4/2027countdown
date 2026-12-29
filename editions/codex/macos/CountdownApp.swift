@@ -85,7 +85,12 @@ func previewChecks(_ output: URL) throws {
     let light = try snapshot("macos-light")
     check(light != expanded, "Language and light mode")
     view.update(now: Date(timeIntervalSince1970: 1798761600.22), time: time + 5)
+    check(view.pose.0 == .hop && view.pose.1 == 5, "Midnight hop")
     _ = try snapshot("macos-midnight")
+    view.update(now: Date(timeIntervalSince1970: 1798761600.54), time: time + 5.32)
+    check(view.pose.0 == .hop && view.pose.1 == 13, "Hop advances between clock ticks")
+    view.update(now: Date(timeIntervalSince1970: 1798761600.75), time: time + 5.53)
+    check(view.pose.0 == .watching, "Return to the calendar after the hop")
     view.motion = false
     view.toggle()
     check(view.logicalSize == WidgetView.small, "Instant collapse")

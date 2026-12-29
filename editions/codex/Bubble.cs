@@ -30,6 +30,7 @@ static class Bubble
     {
         if (usage.MsLeft == 0) return "0.00%";
         string left = ((1 - usage.Annual) * 100).ToString("F2", Invariant);
+        if (usage.Annual > 0 && left == "100.00") return ">99.99%";
         return left == "0.00" ? "<0.01%" : left + "%";
     }
 
@@ -126,8 +127,9 @@ static class Bubble
                     center = right - g.MeasureString(left, small, 500, f).Width - 13;
                 using (var pen = new Pen(hint, 1.12f))
                     g.DrawEllipse(pen, center-5.8f, 14.2f, 11.6f, 11.6f);
-                using (var ink = new SolidBrush(fg))
-                    g.FillPie(ink, center-4.2f, 15.8f, 8.4f, 8.4f, -90, (float)(360*(1-usage.Annual)));
+                if (usage.MsLeft > 0)
+                    using (var ink = new SolidBrush(fg))
+                        g.FillPie(ink, center-4.2f, 15.8f, 8.4f, 8.4f, -90, (float)(360*(1-usage.Annual)));
                 var state = g.Save();
                 g.TranslateTransform(right-8, 44);
                 g.RotateTransform(90*p);
@@ -149,7 +151,7 @@ static class Bubble
     {
         int count = Elapsed(usage);
         g.TranslateTransform(0, -5*(1-visibility));
-        int alpha = (int)(visibility*255);
+        int alpha = (int)Math.Round(visibility*255);
         using (var line = new Pen(Color.FromArgb((int)(21*visibility), dark ? Color.White : Color.Black)))
             g.DrawLine(line, GridX-1, 67, GridX+265, 67);
         string title = "2026";

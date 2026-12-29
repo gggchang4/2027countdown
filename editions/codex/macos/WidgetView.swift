@@ -72,6 +72,14 @@ final class WidgetView: NSView {
         animation.play(.intro, at: ProcessInfo.processInfo.systemUptime)
     }
 
+    // The text is cached for one second, but the hop finishes in just 640 ms.
+    var pose: (DotClip, Int) {
+        if motion && sample.elapsed == 365 && age >= 0 && age < 0.64 {
+            return (.hop, Int(age * 25))
+        }
+        return animation.pose(at: uptime, animated: motion)
+    }
+
     func update(now date: Date, time: TimeInterval, force: Bool = false) {
         let previous = animation.level
         animation.update(at: time, animated: motion)
@@ -123,10 +131,8 @@ final class WidgetView: NSView {
         defer { g.restoreGState(); g.textMatrix = oldMatrix }
         g.clear(dirtyRect)
         g.scaleBy(x: zoom, y: zoom)
-        let delta = sample.usage.msSinceTarget
-        let pose: (DotClip, Int) = motion && sample.usage.msLeft == 0 && delta < 640
-            ? (.hop, Int(delta / 40)) : animation.pose(at: uptime, animated: motion)
-        if let image = atlas.cell(pose.0, frame: pose.1) {
+        let (clip, index) = pose
+        if let image = atlas.cell(clip, frame: index) {
             g.saveGState()
             g.translateBy(x: 0, y: 96)
             g.scaleBy(x: 1, y: -1)

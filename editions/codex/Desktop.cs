@@ -350,7 +350,7 @@ public static class Desktop
         void BuildMenu()
         {
             menu.Items.Add(status);
-            menu.Items.Add("Sync now", null, delegate { sync.Refresh(); RefreshFace(); });
+            var calibrate = menu.Items.Add("Sync now", null, delegate { sync.Refresh(); RefreshFace(); });
             menu.Items.Add(new ToolStripSeparator());
             var details = menu.Items.Add("Show calendar", null, delegate { ToggleDetails(); });
             var zoom = new ToolStripMenuItem("Scale");
@@ -369,22 +369,31 @@ public static class Desktop
                 Changed();
             });
             var replay = menu.Items.Add("Replay intro", null, delegate {
+                motion = true;
                 introAt = elapsed.ElapsedMilliseconds;
-                RefreshFace();
+                Changed();
             });
             var pin = AddToggle("Lock position and click through", delegate {
                 locked = !locked;
                 if (Handle != IntPtr.Zero) DestroyHandle();
                 Changed();
             });
-            menu.Items.Add("Reset position", null, delegate { automatic = true; Changed(); });
+            var reset = menu.Items.Add("Reset position", null, delegate { automatic = true; Changed(); });
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Exit", null, delegate { Application.ExitThread(); });
+            var quit = menu.Items.Add("Exit", null, delegate { Application.ExitThread(); });
             menu.Opening += delegate {
-                details.Text = expanded ? "Hide calendar" : "Show calendar";
+                calibrate.Text = chinese ? "立即校时" : "Sync now";
+                details.Text = chinese ? (expanded ? "收起年历" : "展开年历") :
+                    (expanded ? "Hide calendar" : "Show calendar");
+                zoom.Text = chinese ? "缩放" : "Scale";
+                ink.Text = chinese ? "深色模式" : "Dark mode";
+                language.Text = chinese ? "English" : "中文";
+                replay.Text = chinese ? "重播片头" : "Replay intro";
+                effects.Text = chinese ? "动画" : "Animations";
+                pin.Text = chinese ? "锁定位置并允许点击穿透" : "Lock position and click through";
+                reset.Text = chinese ? "重置位置" : "Reset position";
+                quit.Text = chinese ? "退出" : "Exit";
                 ink.Checked = dark;
-                language.Checked = chinese;
-                replay.Enabled = motion;
                 effects.Checked = motion;
                 pin.Checked = locked;
                 UpdateStatus();
@@ -395,16 +404,18 @@ public static class Desktop
         {
             string state=sync.Status;
             long last=sync.LastSyncMs;
-            if (state=="syncing") return "Syncing…";
-            if (last==0) return state=="offline" ? "Offline · system time" : "System time";
+            if (state=="syncing") return chinese ? "正在校时…" : "Syncing…";
+            if (last==0) return chinese ? (state=="offline" ? "离线 · 系统时间" : "系统时间") :
+                (state=="offline" ? "Offline · system time" : "System time");
             string stamp=DateTimeOffset.FromUnixTimeMilliseconds(last).ToLocalTime()
                 .ToString("HH:mm:ss",System.Globalization.CultureInfo.InvariantCulture);
+            if (chinese) return (state=="offline" ? "离线 · 上次校时 " : "上次校时 ")+stamp;
             return (state=="offline" ? "Offline · last sync " : "Synced at ")+stamp;
         }
 
         void UpdateStatus()
         {
-            status.Text = Handle == IntPtr.Zero ? "Connecting to desktop…" :
+            status.Text = Handle == IntPtr.Zero ? (chinese ? "正在连接桌面…" : "Connecting to desktop…") :
                 "UTC" + DateTimeOffset.Now.ToString("zzz") + "  ·  " + ClockSummary();
         }
 
