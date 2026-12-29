@@ -1,0 +1,75 @@
+name: Claude desktop
+on:
+  push:
+    branches: [main, "release/claude-*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build and test the Windows archive
+        shell: pwsh
+        run: |
+          ./build.ps1 -Package -Surface
+          Expand-Archive -LiteralPath dist/claude/Countdown2027-Windows-x64.zip -DestinationPath "$env:RUNNER_TEMP/Windows package"
+          $proc = Start-Process "$env:RUNNER_TEMP/Windows package/2027.exe" -ArgumentList '--self-test' -PassThru -Wait -WindowStyle Hidden
+          if ($proc.ExitCode -ne 0) { throw "Windows smoke test failed" }
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: windows-x64
+          path: dist/claude/Countdown2027-Windows-x64.zip
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Compile a universal macOS application
+        run: bash build-macos.sh
+      - name: Verify the extracted app on Apple silicon
+        run: |
+          test "$(uname -m)" = arm64
+          ditto -x -k dist/claude-macos/Countdown2027-macOS-universal.zip "$RUNNER_TEMP/Check"
+          app="$RUNNER_TEMP/Check/2027 Countdown.app"
+          codesign --verify --strict --verbose=2 "$app"
+          TZ=UTC "$app/Contents/MacOS/Countdown2027" --self-test "$RUNNER_TEMP/Preview"
+          "$app/Contents/MacOS/Countdown2027" --smoke-test
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: macos-universal
+          path: dist/claude-macos/Countdown2027-macOS-universal.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: macos-previews
+          path: ${{ runner.temp }}/Preview/*.png
+          if-no-files-found: error
+
+  macos-intel:
+    needs: macos
+    runs-on: macos-15-intel
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: macos-universal
+      - name: Verify the same archive on Intel
+        run: |
+          test "$(uname -m)" = x86_64
+          ditto -x -k Countdown2027-macOS-universal.zip "$RUNNER_TEMP/Check"
+          app="$RUNNER_TEMP/Check/2027 Countdown.app"
+          codesign --verify --strict --verbose=2 "$app"
+          TZ=UTC "$app/Contents/MacOS/Countdown2027" --self-test "$RUNNER_TEMP/Preview"
+          "$app/Contents/MacOS/Countdown2027" --smoke-test

@@ -5,10 +5,13 @@ param(
     [string] $Edition = 'claude',
     [switch] $Run,
     [switch] $Test,
+    [switch] $Surface,
+    [switch] $Package,
     [switch] $Network,
     [string] $FontDirectory
 )
 $ErrorActionPreference = 'Stop'
+if ($Package -and $FontDirectory) { throw 'Release packages use system fonts.' }
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (!(Test-Path -LiteralPath $compiler)) { throw 'Install .NET Framework 4.8 on Windows x64.' }
 
@@ -34,7 +37,7 @@ function Invoke-CountdownCompiler([string[]] $Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "Compilation failed ($LASTEXITCODE)." }
 }
 
-if ($Test -or $Network) {
+if ($Test -or $Network -or $Surface -or $Package) {
     $testOutput = Join-Path $PSScriptRoot ".build\tests\$variant"
     New-Item -ItemType Directory -Path $testOutput -Force | Out-Null
     $checks = @(Get-ChildItem (Join-Path $PSScriptRoot 'shared\tests') -Filter '*Test.cs' -File)
@@ -42,8 +45,13 @@ if ($Test -or $Network) {
     foreach ($check in $checks) {
         $testPath = Join-Path $testOutput "$($check.BaseName).exe"
         $argsForTest = @('/target:exe', "/main:$($check.BaseName)", "/out:$testPath", $check.FullName)
+        if ($check.BaseName -eq 'SurfaceTest') {
+            if (!$Surface) { continue }
+            $argsForTest += @("/win32icon:$editionPath\assets\dial.ico", "/win32manifest:$editionPath\widget.manifest")
+        }
         Invoke-CountdownCompiler ($argsForTest + $resources + $shared + $sources)
         if ($Network -and $check.BaseName -eq 'TimeSyncTest') { & $testPath --network }
+        elseif ($check.BaseName -eq 'SurfaceTest') { & $testPath --surface }
         else { & $testPath }
         if ($LASTEXITCODE -ne 0) { throw "$($check.BaseName) failed." }
     }
@@ -59,4 +67,9 @@ $appArgs = @('/target:winexe', "/out:$application", "/win32icon:$editionPath\ass
              "/win32manifest:$editionPath\widget.manifest")
 Invoke-CountdownCompiler ($appArgs + $resources + $shared + $sources)
 Write-Output $application
+if ($Package) {
+    $zip = Join-Path $outputPath 'Countdown2027-Windows-x64.zip'
+    Compress-Archive -LiteralPath $application -DestinationPath $zip -Force
+    Write-Output $zip
+}
 if ($Run) { Start-Process -FilePath $application -WindowStyle Hidden }
