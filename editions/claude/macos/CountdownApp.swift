@@ -58,10 +58,21 @@ func previewChecks(_ output: URL) throws {
         return data
     }
     let first = try snapshot("macos")
-    view.expanded = true
+    view.select(.details, at: 0)
+    check(view.logicalHeight == 354 && view.drawnHeight == 210, "Expansion starts without stretching")
+    view.advance(at: 0.13)
+    let midway = view.drawnHeight
+    check(midway > 210 && midway < 354, "Partial reveal")
+    view.select(.details, at: 0.13)
+    check(view.logicalHeight == 354 && view.drawnHeight == midway, "Reverse without jumping")
+    view.advance(at: 0.5)
+    check(!view.transitioning && view.logicalHeight == 210, "Release expanded backing after collapse")
+    view.select(.details, at: 1)
+    view.advance(at: 1.3)
     check(view.logicalHeight == 354, "Expanded layout")
     _ = try snapshot("macos-expanded")
-    view.showStatus = true
+    view.select(.status, at: 2)
+    view.advance(at: 2.3)
     check(view.logicalHeight == 210, "Status layout")
     let status = try snapshot("macos-status")
     check(first != status, "Switching tabs")
@@ -83,6 +94,7 @@ struct CountdownApp {
         let args = CommandLine.arguments
         if args.count > 1 && args[1] == "--self-test" {
             calendarChecks()
+            checkDesktopPanel()
             let path = args.count > 2 ? args[2] : NSTemporaryDirectory()
             try previewChecks(URL(fileURLWithPath: path, isDirectory: true))
             print("Calendar, animation assets, controls and offscreen rendering passed.")

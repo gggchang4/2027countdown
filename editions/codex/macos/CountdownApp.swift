@@ -8,6 +8,16 @@ func check(_ ok: @autoclosure () -> Bool, _ message: String) {
 }
 
 func calendarChecks() {
+    var turn = DotMotion()
+    turn.toggle(at: 1, animated: true)
+    turn.update(at: 1.05, animated: true)
+    let midway = turn.level
+    check(turn.moving && midway > 0 && midway < 1, "Open in progress")
+    turn.toggle(at: 1.05, animated: true)
+    let reversed = turn.pose(at: 1.05, animated: true)
+    check(reversed.0 == .close && reversed.1 > 0 && turn.level == midway, "Reverse without jumping")
+    turn.update(at: 1.35, animated: true)
+    check(!turn.moving && turn.level == 0, "Collapse complete")
     let utc = TimeZone(secondsFromGMT: 0)!
     let zero = Date(timeIntervalSince1970: 1798761600)
     func at(_ seconds: TimeInterval) -> YearUsage {
@@ -105,6 +115,7 @@ struct CountdownApp {
         let args = CommandLine.arguments
         if args.count > 1 && args[1] == "--self-test" {
             calendarChecks()
+            checkDesktopPanel()
             let path = args.count > 2 ? args[2] : NSTemporaryDirectory()
             try previewChecks(URL(fileURLWithPath: path, isDirectory: true))
             print("Calendar, animation assets, controls and offscreen rendering passed.")

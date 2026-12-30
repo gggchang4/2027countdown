@@ -6,7 +6,7 @@ using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("2027 Countdown - Codex Edition")]
 [assembly: System.Reflection.AssemblyProduct("2027 Countdown")]
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
 
 static class Program
 {

@@ -16,28 +16,54 @@ enum DotClip: String, CaseIterable {
     }
 }
 
-// Read one sheet at a time. Decoding once when a clip changes avoids reloading
-// the whole PNG when Core Graphics draws a 192px cell from the same sheet.
+// Decode the next long loop while the short turn or opening clip plays.
+// Only one reader can run at a time. No library of decoded loops is retained.
 final class DotAtlas {
     private var loaded: DotClip?
     private var sheet: CGImage?
     private var lastIndex = -1
     private var lastFrame: CGImage?
+    private let reader = DispatchQueue(label: "Countdown2027Codex.frames", qos: .userInitiated)
+    private var loading: DispatchWorkItem?
+    private var wanted: DotClip?
+    private var prepared: CGImage?
+
+    private static func decode(_ clip: DotClip) -> CGImage? {
+        let options = [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+        guard let url = Bundle.main.url(forResource: clip.rawValue, withExtension: "png"),
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, options),
+              image.width == 1920, image.height == (clip.frames + 9) / 10 * 192 else { return nil }
+        return image
+    }
+
+    func prepare(_ clip: DotClip) {
+        guard wanted != clip else { return }
+        wanted = clip
+        prepared = nil
+        loading?.cancel()
+        let job = DispatchWorkItem { [weak self] in
+            let image = DotAtlas.decode(clip)
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self, self.wanted == clip else { return }
+                self.prepared = image
+                if image == nil { self.wanted = nil }
+            }
+        }
+        loading = job
+        reader.async(execute: job)
+    }
 
     func cell(_ clip: DotClip, frame: Int) -> CGImage? {
         guard (0..<clip.frames).contains(frame) else { return nil }
         if loaded != clip {
-            lastFrame = nil
-            lastIndex = -1
-            loaded = nil
-            sheet = nil
-            let options = [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
-            guard let url = Bundle.main.url(forResource: clip.rawValue, withExtension: "png"),
-                  let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-                  let image = CGImageSourceCreateImageAtIndex(source, 0, options),
-                  image.width == 1920, image.height == (clip.frames + 9) / 10 * 192 else { return nil }
+            // Hold the last pose on a slow decode rather than clear the character.
+            if wanted == clip && prepared == nil && lastFrame != nil { return lastFrame }
+            guard let image = (wanted == clip ? prepared : nil) ?? Self.decode(clip) else { return lastFrame }
+            if clip == wanted { wanted = nil; prepared = nil }
             sheet = image
             loaded = clip
+            lastIndex = -1
         }
         if frame != lastIndex {
             let rect = CGRect(x: CGFloat(frame % 10 * 192), y: CGFloat(frame / 10 * 192),
@@ -56,6 +82,7 @@ struct DotMotion {
     private(set) var level: CGFloat = 0
     private var from: CGFloat = 0
     private var transition: TimeInterval?
+    var moving: Bool { transition != nil }
     private var action: DotClip? = .intro
     private var start: TimeInterval = ProcessInfo.processInfo.systemUptime
 
@@ -69,7 +96,20 @@ struct DotMotion {
         from = level
         transition = animated ? time : nil
         if !animated { level = expanded ? 1 : 0 }
-        play(expanded ? .open : .close, at: time)
+        // The two turn sheets have different easing curves. On a reversal,
+        // start at the closest matching gaze instead of snapping to frame 0.
+        let clip: DotClip = expanded ? .open : .close
+        var first = 0
+        var distance: CGFloat = 2
+        for frame in 0..<clip.frames {
+            let t = CGFloat(frame) / CGFloat(clip.frames - 1)
+            let angle: CGFloat = expanded ? 1 - pow(1 - t, 4) : 1 - t * t * (3 - 2 * t)
+            if abs(angle - from) < distance {
+                distance = abs(angle - from)
+                first = frame
+            }
+        }
+        play(clip, at: time - Double(first) / 25)
     }
 
     mutating func update(at time: TimeInterval, animated: Bool) {
@@ -84,7 +124,7 @@ struct DotMotion {
     func pose(at time: TimeInterval, animated: Bool) -> (DotClip, Int) {
         let loop: DotClip = expanded ? .watching : .idle
         if !animated { return (loop, 0) }
-        var index = Int(max(0, time - start) * 25)
+        var index = Int(max(0, time - start) * 25 + 0.000001)
         if let clip = action {
             if index < clip.frames { return (clip, index) }
             index -= clip.frames

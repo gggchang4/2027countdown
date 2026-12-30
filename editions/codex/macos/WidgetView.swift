@@ -62,9 +62,18 @@ final class WidgetView: NSView {
     private var width: CGFloat { 214 + 82 * (1 - pow(1 - animation.level, 1.45)) }
     private var body: CGRect { CGRect(x: 96, y: 15, width: width, height: 66 + 104 * animation.level) }
 
-    func toggle() {
+    var transitioning: Bool { animation.moving }
+
+    func toggle(at time: TimeInterval? = nil) {
         hover = nil
-        animation.toggle(at: uptime, animated: motion)
+        animation.toggle(at: time ?? uptime, animated: motion)
+    }
+
+    func prepareNextLoop() {
+        let (clip, frame) = pose
+        if clip == .open || clip == .close || clip == .hop || (clip == .intro && frame >= 78) {
+            atlas.prepare(expanded ? .watching : .idle)
+        }
     }
 
     func replay() {

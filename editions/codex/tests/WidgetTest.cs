@@ -35,6 +35,24 @@ static class WidgetTest
             !Bubble.Hit(35,20,1), "Click target");
         Check(Bubble.Progress(true,0,0) == 0 && Bubble.Progress(true,0,360) == 1 &&
             Bubble.Progress(false,1,260) == 0, "Transition endpoints");
+        foreach (float scale in new[] { .8f, 1f, 1.25f, 2f }) {
+            float p = 0;
+            foreach (bool open in new[] { true, false, true, false }) {
+                float start = p;
+                foreach (int age in new[] { 0, 17, 33, 50, 67 }) {
+                    p = Bubble.Progress(open, start, age);
+                    if (age == 0) Check(Math.Abs(p - start) < 1e-6, "Jump at calendar reversal");
+                    using (var image = Bubble.Background(sample, scale, p, false, false, -1, -1, true)) {
+                        Check(image.Size == Bubble.Extent(scale, 1), "Resized calendar while animating");
+                        Check(image.GetPixel((int)(140*scale), (int)(48*scale)).ToArgb() == Color.White.ToArgb(),
+                              "Bubble background changed during transition");
+                        int bottom = Bubble.Extent(scale, p).Height;
+                        if (bottom < image.Height)
+                            Check(image.GetPixel((int)(140*scale), bottom).A == 0, "Stale calendar pixels");
+                    }
+                }
+            }
+        }
         Check(Blossie.At(false,true,3799,8000,-1).Index == 94, "Final intro frame");
         Check(Blossie.At(false,true,3800,8000,-1).Track == Blossie.Clip.Idle, "Idle");
         Check(Blossie.At(true,true,9000,100,-1).Track == Blossie.Clip.Open, "Turning");

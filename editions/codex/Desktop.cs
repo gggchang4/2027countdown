@@ -21,19 +21,20 @@ public static class Desktop
         }
     }
 
-    // A native child of the Explorer desktop. There is no top-level form to
-    // minimize on Win+D, and no need to change the wallpaper or icon view.
+    // Attach to Explorer by default. Only the optional pinned mode floats above apps.
     sealed class Widget : NativeWindow, IDisposable
     {
         static readonly string Preferences = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Countdown2027", "codex.txt");
         readonly Timer clock = new Timer();
-        readonly Timer animation = new Timer { Interval = 20 };
+        readonly LayeredSurface surface = new LayeredSurface();
+        readonly Timer animation = new Timer { Interval = 15 };
         readonly Stopwatch elapsed = Stopwatch.StartNew();
         readonly Blossie mascot = new Blossie();
         long introAt, changedAt = -1000000, midnightAt = -1000000;
-        long lastFrame = -1, targetAt;
+        long targetAt;
+        Blossie.Pose lastPose;
         Bitmap background;
         Usage sample;
         float scale, progress, initial;
@@ -47,7 +48,7 @@ public static class Desktop
         Point position, anchor, grab, pressed;
         Size size;
         bool automatic = true, dark = true, motion = true;
-        bool locked, chinese, expanded, moved, tracking;
+        bool locked, alwaysOnTop, chinese, expanded, moved, tracking;
         int percent = 100, pressedAt;
         volatile bool zoneChanged = true, resumed;
         TimeZoneInfo zone;
@@ -67,6 +68,7 @@ public static class Desktop
             SystemEvents.TimeChanged += TimeChanged;
             SystemEvents.PowerModeChanged += PowerChanged;
             sync.Refresh();
+            mascot.Prepare(motion);
             introAt = motion ? elapsed.ElapsedMilliseconds : -1000000;
             RefreshFace();
         }
@@ -80,6 +82,7 @@ public static class Desktop
             mascot.Dispose();
             animation.Dispose();
             drag.Dispose();
+            surface.Dispose();
             if (Handle != IntPtr.Zero) DestroyHandle();
             tray.Visible = false;
             tray.Dispose();
@@ -97,23 +100,26 @@ public static class Desktop
 
         void Draw(bool refresh)
         {
-            if (sample == null || Handle == IntPtr.Zero || !IsWindow(Handle) ||
-                !IsWindowVisible(GetParent(Handle))) {
+            if (sample == null || !DesktopLayer.CanPaint(Handle, alwaysOnTop)) {
                 animation.Stop();
                 return;
             }
             long ms = elapsed.ElapsedMilliseconds;
-            if (!refresh && lastFrame == ms/40) return;
-            lastFrame = ms/40;
             long toggleAge = ms - changedAt;
             float p = motion ? Bubble.Progress(expanded, initial, toggleAge) : expanded ? 1 : 0;
             long pulse = !motion || !expanded ? -1 : ms - midnightAt;
             bool changed = progress != p || (pulse >= 0 && pulse <= 1100);
+            var pose = Blossie.At(expanded, motion, ms-introAt, toggleAge, ms-targetAt, initial);
+            // Sample the opening animation each tick, independent of the
+            // 25 fps mascot. At rest only publish genuinely new frames.
+            if (!refresh && !changed && background != null &&
+                pose.Track == lastPose.Track && pose.Index == lastPose.Index) return;
             progress = p;
             if (refresh || changed || background == null) {
+                var next = Bubble.Background(sample, scale, p, dark, chinese, hover, pulse, expanded || p > 0);
                 if (background != null) background.Dispose();
-                background = Bubble.Background(sample, scale, p, dark, chinese, hover, pulse);
-                size = background.Size;
+                background = next;
+                size = Bubble.Extent(scale, p);
                 var screen = automatic ? Screen.PrimaryScreen : Screen.FromPoint(anchor);
                 if (automatic) {
                     // Reserve space to reveal the calendar without moving the mascot.
@@ -123,20 +129,19 @@ public static class Desktop
                 } else position = anchor;
                 KeepOnScreen(screen);
             }
-            var pose = Blossie.At(expanded, motion, ms-introAt, toggleAge, ms-targetAt);
             try {
                 using (var frame = Bubble.Frame(background, mascot, pose, scale)) Paint(frame);
+                lastPose = pose;
                 if (refresh || changed) Place();
             } catch (Win32Exception) {
                 animation.Stop();
-                if (Handle != IntPtr.Zero) DestroyHandle();
+                // Keep the last complete frame. Attach checks for a stale handle on retry.
             }
         }
 
         void RefreshFace()
         {
             clock.Stop();
-            animation.Stop();
             if (resumed) {
                 resumed = false;
                 zoneChanged = true;
@@ -161,11 +166,11 @@ public static class Desktop
                     sample = next;
                     targetAt = sampleMs + next.MsLeft - next.MsSinceTarget;
                     Draw(true);
-                    if (motion && Handle != IntPtr.Zero) animation.Start();
+                    animation.Enabled = motion && Handle != IntPtr.Zero;
                 }
             } catch (Win32Exception) {
                 // Explorer may restart between locating the desktop and painting.
-                if (Handle != IntPtr.Zero) DestroyHandle();
+                animation.Stop();
             }
             if (menu.Visible) UpdateStatus();
             // Recompute the next boundary after every frame. A delayed paint or a
@@ -177,42 +182,18 @@ public static class Desktop
 
         bool Attach()
         {
-            IntPtr shell = GetShellWindow();
-            if (Handle != IntPtr.Zero && (!IsWindow(Handle) || GetParent(Handle) != shell)) {
+            IntPtr previous = Handle;
+            bool ready = DesktopLayer.Attach(this, alwaysOnTop, automatic ? Screen.PrimaryScreen.WorkingArea.Location : anchor);
+            if (previous != Handle) {
                 drag.Stop();
-                DestroyHandle();
-            }
-            if (shell == IntPtr.Zero || !IsWindowVisible(shell)) return false;
-            if (Handle == IntPtr.Zero) {
                 tracking = false;
-                CreateHandle(new CreateParams {
-                    Parent = shell,
-                    Style = 0x44000000, // WS_CHILD | WS_CLIPSIBLINGS
-                    ExStyle = 0x08080080 | (locked ? 0x20 : 0), // NOACTIVATE, LAYERED, TOOLWINDOW, optional TRANSPARENT
-                    Width = 1, Height = 1
-                });
             }
-            return true;
+            return ready;
         }
 
         void Paint(Bitmap frame)
         {
-            // GetHbitmap with transparent black preserves the renderer's premultiplied BGRA.
-            IntPtr dc = CreateCompatibleDC(IntPtr.Zero);
-            IntPtr image = IntPtr.Zero, old = IntPtr.Zero;
-            try {
-                image = frame.GetHbitmap(Color.FromArgb(0));
-                old = SelectObject(dc, image);
-                Point source = Point.Empty;
-                uint blend = 0x01FF0000; // AC_SRC_OVER, 0, 255, AC_SRC_ALPHA
-                if (!UpdateLayeredWindow(Handle, IntPtr.Zero, IntPtr.Zero, ref size,
-                    dc, ref source, 0, ref blend, 2))
-                    throw new Win32Exception(Marshal.GetLastWin32Error());
-            } finally {
-                if (old != IntPtr.Zero) SelectObject(dc, old);
-                if (image != IntPtr.Zero) DeleteObject(image);
-                DeleteDC(dc);
-            }
+            surface.Paint(Handle, frame);
         }
 
         void KeepOnScreen(Screen screen)
@@ -224,10 +205,7 @@ public static class Desktop
 
         void Place()
         {
-            Point client = position;
-            if (!ScreenToClient(GetParent(Handle), ref client)) return;
-            // HWND_TOP here is relative to the desktop's children only, never TOPMOST.
-            SetWindowPos(Handle, IntPtr.Zero, client.X, client.Y, 0, 0, 0x0051);
+            surface.Place(Handle, GetParent(Handle), position);
         }
 
         bool IsBubble(Point point)
@@ -251,17 +229,19 @@ public static class Desktop
         protected override void WndProc(ref Message m)
         {
             switch (m.Msg) {
+                case 0x0014: m.Result = (IntPtr)1; return; // WM_ERASEBKGND: all pixels come from the layered surface.
                 case 0x0020: // WM_SETCURSOR: leave the desktop unactivated.
-                    if (!locked && size.Width > 0) {
+                    if (size.Width > 0) {
                         bool moving=drag.Enabled && moved;
-                        Cursor.Current = moving || !IsBubble(Pointer()) ? Cursors.SizeAll : Cursors.Hand;
+                        Cursor.Current = !locked && moving ? Cursors.SizeAll :
+                            IsBubble(Pointer()) ? Cursors.Hand : locked ? Cursors.Default : Cursors.SizeAll;
                         m.Result=(IntPtr)1;
                         return;
                     }
                     break;
                 case 0x0021: m.Result = (IntPtr)3; return; // MA_NOACTIVATE
                 case 0x0200: // WM_MOUSEMOVE
-                    if (!locked && !drag.Enabled && !menu.Visible) {
+                    if (!drag.Enabled && !menu.Visible) {
                         if (!tracking) {
                             var request=new MouseTracking {
                                 Size=Marshal.SizeOf(typeof(MouseTracking)), Flags=2, Window=Handle
@@ -278,20 +258,19 @@ public static class Desktop
                     SetHover(-1);
                     return;
                 case 0x0201: // WM_LBUTTONDOWN
-                    if (!locked) {
-                        pressedAt = Environment.TickCount;
-                        pressed = Cursor.Position;
-                        moved = false;
-                        grab = new Point(pressed.X - position.X, pressed.Y - position.Y);
-                        SetCapture(Handle);
-                        drag.Start();
-                    }
+                    LayeredSurface.Raise(Handle, alwaysOnTop);
+                    pressedAt = Environment.TickCount;
+                    pressed = Cursor.Position;
+                    moved = false;
+                    grab = new Point(pressed.X - position.X, pressed.Y - position.Y);
+                    SetCapture(Handle);
+                    drag.Start();
                     return;
                 case 0x0202: // WM_LBUTTONUP
                     if (drag.Enabled) DragToCursor(true);
                     return;
                 case 0x0205: // WM_RBUTTONUP
-                    if (!locked && !drag.Enabled) menu.Show(Cursor.Position);
+                    if (!drag.Enabled) menu.Show(Cursor.Position);
                     return;
             }
             base.WndProc(ref m);
@@ -299,8 +278,7 @@ public static class Desktop
 
         void DragToCursor(bool released)
         {
-            // A non-activating child can lose mouse capture outside its bounds.
-            // Sample the pointer only while dragging, without global mouse hooks.
+            // Keep tracking a locked press so a drag attempt cannot become a click.
             if (Handle == IntPtr.Zero) { drag.Stop(); return; }
             Point p = Cursor.Position;
             if (!moved) {
@@ -310,7 +288,7 @@ public static class Desktop
                 if (moved) SetHover(-1);
             }
             Point next = new Point(p.X - grab.X, p.Y - grab.Y);
-            if (moved && next != position) {
+            if (!locked && moved && next != position) {
                 automatic = false;
                 position = next;
                 KeepOnScreen(Screen.FromPoint(p));
@@ -320,8 +298,9 @@ public static class Desktop
             if (released) {
                 drag.Stop();
                 if (GetCapture() == Handle) ReleaseCapture();
-                if (moved) Save();
-                else if (unchecked((uint)(Environment.TickCount - pressedAt)) <= 500) ClickWidget();
+                if (moved) {
+                    if (!locked) Save();
+                } else if (unchecked((uint)(Environment.TickCount - pressedAt)) <= 500) ClickWidget();
             }
         }
 
@@ -373,11 +352,8 @@ public static class Desktop
                 introAt = elapsed.ElapsedMilliseconds;
                 Changed();
             });
-            var pin = AddToggle("Lock position and click through", delegate {
-                locked = !locked;
-                if (Handle != IntPtr.Zero) DestroyHandle();
-                Changed();
-            });
+            var pin = AddToggle("Lock position", delegate { locked = !locked; Save(); });
+            var top = AddToggle("Always on top", delegate { alwaysOnTop = !alwaysOnTop; Changed(); });
             var reset = menu.Items.Add("Reset position", null, delegate { automatic = true; Changed(); });
             menu.Items.Add(new ToolStripSeparator());
             var quit = menu.Items.Add("Exit", null, delegate { Application.ExitThread(); });
@@ -390,12 +366,14 @@ public static class Desktop
                 language.Text = chinese ? "English" : "中文";
                 replay.Text = chinese ? "重播片头" : "Replay intro";
                 effects.Text = chinese ? "动画" : "Animations";
-                pin.Text = chinese ? "锁定位置并允许点击穿透" : "Lock position and click through";
+                pin.Text = chinese ? "锁定位置" : "Lock position";
+                top.Text = chinese ? "始终置顶" : "Always on top";
                 reset.Text = chinese ? "重置位置" : "Reset position";
                 quit.Text = chinese ? "退出" : "Exit";
                 ink.Checked = dark;
                 effects.Checked = motion;
                 pin.Checked = locked;
+                top.Checked = alwaysOnTop;
                 UpdateStatus();
             };
         }
@@ -426,7 +404,7 @@ public static class Desktop
             try {
                 if (!File.Exists(Preferences)) return;
                 int[] data = Array.ConvertAll(File.ReadAllLines(Preferences), int.Parse);
-                if (data.Length != 8) return;
+                if (data.Length != 8 && data.Length != 9) return;
                 anchor = new Point(data[0], data[1]);
                 automatic = data[2] != 0;
                 if (data[3] == 80 || data[3] == 125) percent = data[3];
@@ -434,6 +412,7 @@ public static class Desktop
                 locked = data[5] != 0;
                 chinese = data[6] != 0;
                 motion = data[7] != 0;
+                alwaysOnTop = data.Length == 9 && data[8] != 0;
             } catch (IOException) { } catch (UnauthorizedAccessException) { }
               catch (FormatException) { } catch (OverflowException) { }
         }
@@ -443,7 +422,8 @@ public static class Desktop
             try {
                 Directory.CreateDirectory(Path.GetDirectoryName(Preferences));
                 var data = new[] { anchor.X, anchor.Y, automatic ? 1 : 0, percent,
-                                   dark ? 1 : 0, locked ? 1 : 0, chinese ? 1 : 0, motion ? 1 : 0 };
+                                   dark ? 1 : 0, locked ? 1 : 0, chinese ? 1 : 0, motion ? 1 : 0,
+                                   alwaysOnTop ? 1 : 0 };
                 File.WriteAllLines(Preferences, Array.ConvertAll(data, i => i.ToString()));
             } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
@@ -452,22 +432,9 @@ public static class Desktop
     [StructLayout(LayoutKind.Sequential)]
     struct MouseTracking { public int Size,Flags; public IntPtr Window; public int HoverTime; }
     [DllImport("user32.dll")] static extern bool TrackMouseEvent(ref MouseTracking request);
-    [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
     [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr hwnd);
-    [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
-    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hwnd);
-    [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr hwnd, ref Point point);
-    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after,
-        int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll")] static extern IntPtr SetCapture(IntPtr hwnd);
     [DllImport("user32.dll")] static extern IntPtr GetCapture();
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
-    [DllImport("user32.dll", SetLastError = true)] static extern bool UpdateLayeredWindow(
-        IntPtr hwnd, IntPtr destDC, IntPtr dest, ref Size size, IntPtr sourceDC, ref Point origin,
-        uint key, ref uint blend, uint flags);
-    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr source);
-    [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr item);
-    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr item);
-    [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
 }

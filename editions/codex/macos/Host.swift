@@ -1,22 +1,13 @@
 import AppKit
 
-// Keep the widget above desktop icons and below ordinary application windows.
-private final class DesktopPanel: NSPanel {
-    override var canBecomeKey: Bool { false }
-    override var canBecomeMain: Bool { false }
-}
-
 @MainActor
 final class WidgetHost: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let widget = WidgetView(frame: NSRect(origin: .zero, size: WidgetView.small))
-    private let panel = DesktopPanel(contentRect: NSRect(origin: .zero, size: WidgetView.small),
-                                     styleMask: [.borderless, .nonactivatingPanel],
-                                     backing: .buffered, defer: false)
+    private let panel = DesktopPanel(size: WidgetView.small, title: "2027 Countdown Codex")
     private let settings = UserDefaults.standard
     private var statusItem: NSStatusItem?
     private var timer: Timer?
     private var anchor: NSPoint?
-    private var locked = false
     private var scale = 100
     private var lastSize = NSSize.zero
 
@@ -26,24 +17,12 @@ final class WidgetHost: NSObject, NSApplicationDelegate, NSMenuDelegate {
         widget.dark = settings.bool(forKey: "dark")
         widget.chinese = settings.bool(forKey: "chinese")
         widget.motion = settings.bool(forKey: "motion")
-        locked = settings.bool(forKey: "locked")
         let savedScale = settings.integer(forKey: "scale")
         if [80, 100, 125].contains(savedScale) { scale = savedScale }
         if settings.object(forKey: "topX") != nil, settings.object(forKey: "topY") != nil {
             anchor = NSPoint(x: settings.double(forKey: "topX"), y: settings.double(forKey: "topY"))
         }
 
-        panel.title = "2027 Countdown Codex"
-        panel.isReleasedWhenClosed = false
-        panel.isFloatingPanel = false
-        panel.hidesOnDeactivate = false
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
-        panel.isExcludedFromWindowsMenu = true
-        panel.acceptsMouseMovedEvents = true
-        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
-        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         panel.contentView = widget
         let input = InputView(frame: widget.bounds)
         input.host = self
@@ -93,8 +72,9 @@ final class WidgetHost: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func refresh(force: Bool = false) {
         let now = Date()
         widget.update(now: now, time: ProcessInfo.processInfo.systemUptime, force: force)
+        if widget.motion { widget.prepareNextLoop() }
         if lastSize != widget.logicalSize { layout() }
-        let interval: TimeInterval = widget.motion ? 1.0 / 25 : 1
+        let interval: TimeInterval = widget.transitioning ? 1.0 / 60 : widget.motion ? 1.0 / 25 : 1
         if !force && timer?.timeInterval == interval { return }
         timer?.invalidate()
         let next = Timer(timeInterval: interval, target: self, selector: #selector(timerFired(_:)),
@@ -120,8 +100,7 @@ final class WidgetHost: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let x = max(area.minX, min(top.x, area.maxX - width))
         let y = max(area.minY, min(top.y - height, area.maxY - height))
         widget.hover = nil
-        panel.ignoresMouseEvents = locked
-        panel.setFrame(NSRect(x: x.rounded(), y: y.rounded(), width: width, height: height), display: true)
+        panel.setFrame(NSRect(x: x.rounded(), y: y.rounded(), width: width, height: height), display: false)
         widget.needsDisplay = true
     }
 
@@ -136,7 +115,7 @@ final class WidgetHost: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func toggle() {
-        widget.toggle()
+        widget.toggle(at: ProcessInfo.processInfo.systemUptime)
         refresh(force: true)
     }
 
@@ -149,7 +128,7 @@ final class WidgetHost: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private enum Command: Int {
-        case details, appearance, language, replay, motion, lock, reset, quit
+        case details, appearance, language, replay, motion, lock, alwaysOnTop, reset, quit
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -175,7 +154,8 @@ final class WidgetHost: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(zh ? "English" : "中文", .language)
         add(zh ? "重播片头" : "Replay intro", .replay)
         add(zh ? "动画" : "Animations", .motion, checked: widget.motion)
-        add(zh ? "锁定位置并允许点击穿透" : "Lock position and click through", .lock, checked: locked)
+        add(zh ? "锁定位置" : "Lock position", .lock, checked: panel.locked)
+        add(zh ? "始终置顶" : "Always on top", .alwaysOnTop, checked: panel.alwaysOnTop)
         add(zh ? "重置位置" : "Reset position", .reset)
         menu.addItem(.separator())
         add(zh ? "退出" : "Quit", .quit)
@@ -204,8 +184,11 @@ final class WidgetHost: NSObject, NSApplicationDelegate, NSMenuDelegate {
             widget.motion.toggle()
             settings.set(widget.motion, forKey: "motion")
         case .lock:
-            locked.toggle()
-            settings.set(locked, forKey: "locked")
+            panel.toggleLock()
+            return
+        case .alwaysOnTop:
+            panel.toggleAlwaysOnTop()
+            return
         case .reset:
             anchor = nil
             settings.removeObject(forKey: "topX")
@@ -221,8 +204,7 @@ final class WidgetHost: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private final class InputView: NSView {
         weak var host: WidgetHost?
         private var tracking: NSTrackingArea?
-        private var press: (point: NSPoint, origin: NSPoint, bubble: Bool)?
-        private var dragging = false
+        private var pressedBubble = false
         override var isFlipped: Bool { true }
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
@@ -244,16 +226,18 @@ final class WidgetHost: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
         override func mouseMoved(with event: NSEvent) {
-            guard let view = host?.widget, !dragging else { return }
+            guard let host = host, !host.panel.dragging else { return }
+            let view = host.widget
             let point = convert(event.locationInWindow, from: nil)
             hover(view.day(at: point))
             if view.hitsBubble(point) { NSCursor.pointingHand.set() }
+            else if host.panel.locked { NSCursor.arrow.set() }
             else { NSCursor.openHand.set() }
         }
 
         override func mouseExited(with event: NSEvent) {
             hover(nil)
-            if !dragging { NSCursor.arrow.set() }
+            if host?.panel.dragging != true { NSCursor.arrow.set() }
         }
 
         override func rightMouseDown(with event: NSEvent) { host?.showMenu() }
@@ -262,30 +246,30 @@ final class WidgetHost: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let host = host else { return }
             if event.modifierFlags.contains(.control) { host.showMenu(); return }
             let point = convert(event.locationInWindow, from: nil)
-            press = (NSEvent.mouseLocation, host.panel.frame.origin, host.widget.hitsBubble(point))
-            dragging = false
+            pressedBubble = host.widget.hitsBubble(point)
+            host.panel.beginPress(at: NSEvent.mouseLocation)
         }
 
         override func mouseDragged(with event: NSEvent) {
-            guard let start = press else { return }
-            let point = NSEvent.mouseLocation
-            let dx = point.x - start.point.x, dy = point.y - start.point.y
-            if !dragging && abs(dx) < 4 && abs(dy) < 4 { return }
-            dragging = true
+            guard let panel = host?.panel else { return }
+            panel.drag(to: NSEvent.mouseLocation)
+            guard panel.dragging else { return }
             hover(nil)
-            NSCursor.closedHand.set()
-            host?.panel.setFrameOrigin(NSPoint(x: start.origin.x + dx, y: start.origin.y + dy))
+            if panel.locked { NSCursor.arrow.set() } else { NSCursor.closedHand.set() }
         }
 
         override func mouseUp(with event: NSEvent) {
-            guard let start = press, let host = host else { return }
-            press = nil
-            if dragging {
-                dragging = false
+            guard let host = host else { return }
+            switch host.panel.endPress(at: NSEvent.mouseLocation) {
+            case .moved:
                 host.finishMove()
                 NSCursor.arrow.set()
-            } else if start.bubble && host.widget.hitsBubble(convert(event.locationInWindow, from: nil)) {
-                host.toggle()
+            case .cancelled:
+                mouseMoved(with: event)
+            case .click:
+                if pressedBubble && host.widget.hitsBubble(convert(event.locationInWindow, from: nil)) {
+                    host.toggle()
+                }
             }
         }
     }

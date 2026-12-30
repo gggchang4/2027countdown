@@ -16,12 +16,16 @@ static partial class Face
 
     public static ShellAction HitShell(float x,float y,bool expanded=false,bool showStatus=false)
     {
+        return HitShell(x,y,expanded ? ShellExtra : 0,showStatus);
+    }
+
+    public static ShellAction HitShell(float x,float y,float extra,bool showStatus)
+    {
         if(y>=TabTop-5 && y<TabTop+TabHeight+5) {
             for(int i=0;i<TabX.Length;i++)
                 if(i!=(showStatus?0:2) && x>=TabX[i]-12 && x<TabX[i]+Tabs[i].Length*8.4f+12)
                     return (ShellAction)(i+1);
         }
-        int extra=expanded?ShellExtra:0;
         if(!showStatus && ((x>=ColumnX-5 && x<493 && y>=86 && y<151+extra) ||
                            (x>=9 && x<101 && y>=174+extra && y<202+extra)))
             return ShellAction.ToggleDetails;
@@ -73,11 +77,10 @@ static partial class Face
     }
 
     static void Shell(Graphics g,Usage u,Color ink,Color soft,Color accent,
-                      bool dark,bool clear,bool expanded,bool showStatus,string clockState)
+                      bool dark,bool clear,bool expanded,bool showStatus,string clockState,bool deferPanel)
     {
         int extra=expanded?ShellExtra:0;
         Color strong=dark?Rgb(0xfafafa):ink;
-        Color violet=Rgb(dark?0xb1b9f9:0x5059aa);
         Color rule=clear?Color.FromArgb(160,ink):Rgb(dark?0x515156:0xc9c8c5);
         Color orangeRule=clear?accent:Rgb(dark?0x995e49:0xc28266);
 
@@ -116,6 +119,21 @@ static partial class Face
         if(t.Arrived) Centered(g,soft,time,83,146+extra/2,13);
         else TerminalText.Line(g,ink,time,83-time.Length*TerminalText.Cell(14)/2,146+extra/2,14);
 
+        using(var pen=new Pen(rule)) {
+            g.DrawLine(pen,9,173+extra,ShellWidth-9,173+extra);
+            g.DrawLine(pen,9,202+extra,ShellWidth-9,202+extra);
+        }
+        Prompt(g,14,188+extra,strong);
+        if(t.Arrived) TerminalText.Line(g,ink,ShellStatus(u),StatusRight,193+extra,StatusEm,right:true);
+        if(!deferPanel) Panel(g,u,ink,soft,dark,expanded,showStatus,clockState);
+    }
+
+    static void Panel(Graphics g,Usage u,Color ink,Color soft,bool dark,bool expanded,
+                      bool showStatus,string clockState)
+    {
+        var t=new Remaining(u.MsLeft);
+        Color strong=dark?Rgb(0xfafafa):ink;
+        Color violet=Rgb(dark?0xb1b9f9:0x5059aa);
         TerminalText.Line(g,violet,"Settings:",ColumnX,69,14,true);
         for(int i=0;i<Tabs.Length;i++) {
             bool selected=i==(showStatus?0:2);
@@ -134,7 +152,7 @@ static partial class Face
             UsageRow(g,103,t.Arrived?"Year 2026":"Current year (2026)",t.Arrived?0:1-u.Annual,
                 (t.Arrived?"Ended":"Resets")+" Jan 1, 2027 at 00:00 ("+zone+")",strong,soft,violet,dark);
         }
-        if(expanded) {
+        if(expanded && !showStatus) {
             var date=t.Arrived?new DateTime(2026,12,31):new DateTime(u.Year,u.Month,u.Day);
             var monthEnd=new DateTime(date.Year,date.Month,1).AddMonths(1);
             var dayEnd=date.AddDays(1);
@@ -147,13 +165,7 @@ static partial class Face
                 strong,soft,violet,dark);
         }
 
-        using(var pen=new Pen(rule)) {
-            g.DrawLine(pen,9,173+extra,ShellWidth-9,173+extra);
-            g.DrawLine(pen,9,202+extra,ShellWidth-9,202+extra);
-        }
-        Prompt(g,14,188+extra,strong);
-        TerminalText.Line(g,strong,Command(showStatus),PromptX,193+extra,PromptEm);
-        if(t.Arrived) TerminalText.Line(g,ink,ShellStatus(u),StatusRight,193+extra,StatusEm,right:true);
+        TerminalText.Line(g,strong,Command(showStatus),PromptX,193+(expanded?ShellExtra:0),PromptEm);
     }
 
     public static string LeftPercent(double fraction)

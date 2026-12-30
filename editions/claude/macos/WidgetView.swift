@@ -14,10 +14,11 @@ private final class ClawdAtlas {
     private var lastCell: CGImage?
 
     init?(bundle: Bundle = .main) {
+        let options = [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
         guard let png = bundle.url(forResource: "Clawd", withExtension: "png"),
               let txt = bundle.url(forResource: "Clawd", withExtension: "txt"),
               let source = CGImageSourceCreateWithURL(png as CFURL, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, options),
               let table = try? String(contentsOf: txt, encoding: .utf8),
               image.width == 16 * 88, image.height % 60 == 0 else { return nil }
         let capacity = image.height / 60 * 16
@@ -111,7 +112,49 @@ class WidgetView: NSView {
     var clockState = "System time"
     var hover: Hit = .none
     override var isFlipped: Bool { true }
-    var logicalHeight: CGFloat { expanded && !showStatus ? 354 : 210 }
+    // Grow the native backing store before a reveal and shrink it only
+    // after the closing frame. Keep glyphs and pixel art at their real size.
+    private var targetExtra: CGFloat { expanded && !showStatus ? 144 : 0 }
+    private var targetStatus: CGFloat { showStatus ? 1 : 0 }
+    private var transition: (start: TimeInterval, extra: CGFloat, status: CGFloat)?
+    private var progress: CGFloat = 1
+    var transitioning: Bool { transition != nil }
+    var logicalHeight: CGFloat { targetExtra > 0 || extra > 0 ? 354 : 210 }
+    var drawnHeight: CGFloat { 210 + extra }
+
+    private func interpolate(_ initial: CGFloat?, _ target: CGFloat) -> CGFloat {
+        guard let initial = initial else { return target }
+        return initial + (target - initial) * progress
+    }
+
+    private var extra: CGFloat { interpolate(transition?.extra, targetExtra) }
+    private var statusMix: CGFloat { interpolate(transition?.status, targetStatus) }
+
+    func select(_ action: Hit, at time: TimeInterval) {
+        let height = extra, status = statusMix
+        switch action {
+        case .status: showStatus = true
+        case .usage: showStatus = false
+        case .details:
+            expanded = showStatus || !expanded
+            showStatus = false
+        default: return
+        }
+        hover = .none
+        transition = nil
+        if motion && (height != targetExtra || status != targetStatus) {
+            transition = (time, height, status)
+            progress = 0
+        }
+    }
+
+    func advance(at time: TimeInterval) {
+        guard let origin = transition else { return }
+        let duration: TimeInterval = origin.extra == targetExtra ? 0.17 : 0.26
+        let t = CGFloat(max(0, min(1, (time - origin.start) / duration)))
+        progress = t * t * (3 - 2 * t)
+        if !motion || t >= 1 { transition = nil }
+    }
 
     private let atlas = ClawdAtlas()
     var assetsLoaded: Bool { atlas != nil }
@@ -119,7 +162,6 @@ class WidgetView: NSView {
         ("Status", 268, .status), ("Config", 350, .config), ("Usage", 433, .usage)
     ]
     private var selected: Hit { showStatus ? .status : .usage }
-    private var extra: CGFloat { logicalHeight - 210 }
     private var ink: NSColor { rgb(dark ? 0xe3e3e5 : 0x141413) }
     private var strong: NSColor { dark ? rgb(0xfafafa) : ink }
     private var soft: NSColor {
@@ -180,7 +222,7 @@ class WidgetView: NSView {
 
     private func drawShell(_ g: CGContext) {
         if !transparent {
-            let rect = CGRect(x: 0.5, y: 0.5, width: 511, height: logicalHeight - 1)
+            let rect = CGRect(x: 0.5, y: 0.5, width: 511, height: drawnHeight - 1)
             let path = CGPath(roundedRect: rect, cornerWidth: 10, cornerHeight: 10, transform: nil)
             g.saveGState()
             g.addPath(path)
@@ -236,16 +278,29 @@ class WidgetView: NSView {
             let color = active ? (dark ? rgb(0x0b0b10) : NSColor.white) : strong
             text(g, tab.name, tab.x, 69, 14, color, bold: active)
         }
-        if showStatus {
+        // Move each set of labels in its own part of the panel so that the
+        // outgoing text never shows through the incoming content.
+        let width: CGFloat = 335
+        let shift = (statusMix * width).rounded()
+        let clip = CGRect(x: 162, y: 80, width: width, height: 72 + extra)
+        if shift > 0 {
+            g.saveGState()
+            g.clip(to: clip)
+            g.translateBy(x: shift - width, y: 0)
             text(g, arrived ? "Countdown complete" : "Countdown to 2027", 171, 103, 14, strong, bold: true)
             text(g, "Target   Jan 1, 2027 00:00 (\(u.zone))", 171, 124, 13, ink)
             text(g, "Clock    " + clockState, 171, 145, 13, soft)
-            return
+            g.restoreGState()
         }
+        guard shift < width else { return }
+        g.saveGState()
+        defer { g.restoreGState() }
+        g.clip(to: clip)
+        g.translateBy(x: shift, y: 0)
         let prefix = arrived ? "Ended " : "Resets "
         row(g, 103, arrived ? "Year 2026" : "Current year (2026)", arrived ? 0 : u.annualLeft,
             prefix + "Jan 1, 2027 at 00:00 (\(u.zone))")
-        if expanded {
+        if extra > 0 {
             row(g, 175, arrived ? "December 2026" : "Current month (\(u.monthName))", arrived ? 0 : u.monthlyLeft,
                 prefix + (arrived ? "Jan 1" : u.nextMonth) + " at 00:00")
             row(g, 247, arrived ? "Dec 31, 2026" : "Current day (\(u.dayLabel))", arrived ? 0 : u.dailyLeft,
@@ -299,10 +354,11 @@ class WidgetView: NSView {
         g.addLine(to: CGPoint(x: 14, y: y + 5.5))
         g.addLine(to: CGPoint(x: 18.6, y: y))
         g.fillPath()
-        text(g, showStatus ? "/status" : "/usage", 30, y + 5, 15, strong)
-        let caret: CGFloat = showStatus ? 95 : 86
+        let statusVisible = statusMix >= 0.5
+        text(g, statusVisible ? "/status" : "/usage", 30, y + 5, 15, strong)
+        let caret: CGFloat = statusVisible ? 95 : 86
         let ms = max(0, Int(now.timeIntervalSinceReferenceDate * 1_000))
-        if !showStatus && hover == .details {
+        if !transitioning && !showStatus && hover == .details {
             text(g, expanded ? "(click to collapse)" : "(click to expand)", caret + 20, y + 4, 12.5, soft)
         }
         if arrived {
@@ -310,8 +366,10 @@ class WidgetView: NSView {
             text(g, "Done", 496, y + 5, 13, ink, align: .right)
             return
         }
-        if motion && ms % 1_000 < 500 {
-            g.setFillColor(ink.cgColor)
+        if motion {
+            let phase = (ms + 250) % 1000 - 250
+            let opacity = max(0, min(1, 0.5 + CGFloat(min(phase, 500 - phase)) / 160))
+            g.setFillColor(ink.withAlphaComponent(opacity * abs(1 - 2 * statusMix)).cgColor)
             g.fill(CGRect(x: caret, y: y - 8, width: 8, height: 15))
         }
         let phase = (ms / 120) % 10

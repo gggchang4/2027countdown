@@ -98,8 +98,56 @@ static class WidgetTest
         }
     }
 
+    static void Transitions()
+    {
+        var details = new Face.Tween();
+        details.Target(true, 0, 260);
+        Check(details.Value(130) == .5, "Halfway through opening");
+        details.Target(true, 130, 260);
+        Check(details.Value(140) > .55, "A clock refresh must not slow the transition");
+        double position = details.Value(140);
+        details.Target(false, 140, 210);
+        Check(details.Value(140) == position && details.Value(150) < position &&
+              details.Value(350) == 0 && !details.Active(350), "Continuous reversal");
+        details.Target(true, 360, 0);
+        Check(details.Value(360) == 1 && !details.Active(360), "Reduced motion");
+        Check(Face.HitShell(50, 260, 72f, false) == Face.ShellAction.ToggleDetails &&
+              Face.HitShell(50, 188, 72f, false) == Face.ShellAction.None, "Moving prompt hit target");
+
+        const Face.ShellAction none = Face.ShellAction.None;
+        using (var scene = new Face.Scene(At(216000000), 1, true, false, true,
+                                          reserveDetails: true, blendTabs: true))
+        using (var compact = scene.Render(400, none, 0, 0, 0))
+        using (var half = scene.Render(400, none, .5, 0, 0))
+        using (var full = scene.Render(400, none, 1, 0, 0))
+        using (var slide = scene.Render(400, none, .5, .5, 0)) {
+            Check(compact.Size == half.Size && full.Size == half.Size &&
+                  compact.GetPixel(22, 220).A == 0 && half.GetPixel(22, 270).A == 255 &&
+                  half.GetPixel(22, 290).A == 0 && full.GetPixel(22, 290).A == 255, "Reveal clipping");
+            var panel = new Rectangle(161, 52, 332, 99);
+            Check(!Differs(compact, half, panel) && !Differs(half, full, panel) &&
+                  Differs(half, slide, panel) && !Differs(half, slide, new Rectangle(11, 48, 144, 166)),
+                  "Only the selected panel should move");
+            for (int y = 52; y < 151; y++)
+                for (int x = 17; x < 154; x++)
+                    Check(compact.GetPixel(x, y) == half.GetPixel(x, y + 36), "No portrait stretching");
+        }
+    }
+
     static void Animation()
     {
+        using (var scene = new Face.Scene(At(45296000), 1, true, true, false))
+        using (var on = scene.Render(250))
+        using (var fading = scene.Render(500))
+        using (var off = scene.Render(750))
+        using (var rising = scene.Render(1000)) {
+            const int x = 89; // Inside the /usage caret at 100% scale.
+            Check(off.GetPixel(210, 12).A == 1 && off.GetPixel(174, 87).A == 1 &&
+                  off.GetPixel(0, 0).A == 0, "Transparent mode hit area");
+            Check(on.GetPixel(x, 185).A == 255 && off.GetPixel(x, 185).A == 1 &&
+                  Math.Abs(fading.GetPixel(x, 185).A - 127) <= 1 &&
+                  fading.GetPixel(x, 185).A == rising.GetPixel(x, 185).A, "Soft caret blink");
+        }
         using (var scene = new Face.Scene(At(45296000), 1, true, false, false))
         using (var first = scene.Render(0))
         using (var moving = scene.Render(4000))
@@ -126,6 +174,7 @@ static class WidgetTest
     {
         TimeAndUsage();
         Interaction();
+        Transitions();
         Animation();
         Console.WriteLine("Claude widget tests passed.");
     }

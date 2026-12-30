@@ -87,11 +87,19 @@ static class Bubble
 
     // Only the mascot changes between adjacent frames except when the bubble opens,
     // a midnight pulse runs, or the pointer moves to a different day.
-    public static Bitmap Background(Usage usage, float scale, float p, bool dark, bool zh, int hover, long pulse)
+    public static Size Extent(float scale, float p)
     {
-        var bmp = new Bitmap((int)Math.Ceiling((Left + Width(p) + 2*Pad)*scale),
-                             (int)Math.Ceiling((Math.Max(82, 67+104*p) + 2*Pad)*scale),
-                             PixelFormat.Format32bppPArgb);
+        return new Size((int)Math.Ceiling((Left + Width(p) + 2*Pad)*scale),
+                        (int)Math.Ceiling((Math.Max(82, 67+104*p) + 2*Pad)*scale));
+    }
+
+    public static Bitmap Background(Usage usage, float scale, float p, bool dark, bool zh, int hover, long pulse,
+                                    bool reserveCalendar = false)
+    {
+        // Reveal the calendar inside a stable transparent surface. Resizing a
+        // layered child on every tick can expose the wallpaper for one frame.
+        Size extent = Extent(scale, reserveCalendar ? 1 : p);
+        var bmp = new Bitmap(extent.Width, extent.Height, PixelFormat.Format32bppPArgb);
         using (var g = Graphics.FromImage(bmp)) {
             g.ScaleTransform(scale, scale);
             g.TranslateTransform(Pad, Pad);
