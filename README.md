@@ -3,8 +3,8 @@
 <p align="center"><strong>What if the year had a <code>/usage</code> screen?</strong></p>
 
 <p align="center">
-  <a href="#download">Download</a> &nbsp;·&nbsp;
-  <a href="https://raw.githubusercontent.com/gggchang4/2027countdown/main/docs/preview/countdown-2027.mp4">Watch the 23-second demo (MP4)</a> &nbsp;·&nbsp;
+  <a href="#download">Get the widgets</a> &nbsp;·&nbsp;
+  <a href="https://raw.githubusercontent.com/gggchang4/2027countdown/main/docs/preview/countdown-2027.mp4">Demo &amp; midnight countdown (MP4 · 23s)</a> &nbsp;·&nbsp;
   <a href="editions/">Build from source</a>
 </p>
 
