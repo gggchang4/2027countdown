@@ -4,13 +4,15 @@ Dot keeps a little countdown on your desktop. Open the bubble to watch 2026 fill
 
 <img src="preview/bubble.gif" width="474" alt="The opening animation settles into a white Dot beside a countdown. Clicking the bubble reveals a calendar of elapsed days.">
 
+**New in 1.1.0** — Dot turns toward the calendar as it opens, even when you change direction halfway through. You can now lock the widget in place and still click it, or keep it above other apps with **Always on top**.
+
 ## First launch
 
-Choose your platform below. The ZIPs in the [release](https://github.com/gggchang4/2027countdown/releases/tag/codex-v1.0.0) contain ready-to-run apps. You don't need Codex, a login, a browser or developer tools.
+Choose your platform below. The ZIPs in the [release](https://github.com/gggchang4/2027countdown/releases/tag/codex-v1.1.0) contain ready-to-run apps. You don't need Codex, a login, a browser or developer tools.
 
 ### macOS
 
-1. [Download the Mac universal ZIP](https://github.com/gggchang4/2027countdown/releases/download/codex-v1.0.0/Countdown2027-Codex-macOS-universal.zip) for macOS 12 or later on Apple silicon or Intel.
+1. [Download the Mac universal ZIP](https://github.com/gggchang4/2027countdown/releases/download/codex-v1.1.0/Countdown2027-Codex-macOS-universal.zip) for macOS 12 or later on Apple silicon or Intel.
 2. Double-click the ZIP in Finder. Move **2027 Countdown Codex.app** to **Applications** and open it.
 3. Show your desktop. The widget appears near the top right. Use the **calendar** in the menu bar for controls and **Quit**. There's no Dock icon.
 
@@ -18,7 +20,7 @@ The app has an ad hoc signature and hasn't been notarized by Apple. If macOS can
 
 ### Windows
 
-1. [Download the Windows x64 ZIP](https://github.com/gggchang4/2027countdown/releases/download/codex-v1.0.0/Countdown2027-Codex-Windows-x64.zip) for Windows 11 with Explorer and .NET Framework 4.8 or later.
+1. [Download the Windows x64 ZIP](https://github.com/gggchang4/2027countdown/releases/download/codex-v1.1.0/Countdown2027-Codex-Windows-x64.zip) for Windows 11 with Explorer and .NET Framework 4.8 or later.
 2. Right-click the ZIP, select **Extract All**, then double-click **2027-Codex.exe**. The EXE is portable.
 3. Press **Win+D**. Look near the top right of the desktop. Right-click **Dot** in the notification area for controls and **Exit**. Check the hidden icons if needed.
 
@@ -27,7 +29,7 @@ The EXE is unsigned. Windows may show an unknown-publisher warning. Verify your 
 <details>
 <summary>Check the downloaded ZIP</summary>
 
-Compare the result with the matching entry in [SHA256SUMS.txt](https://github.com/gggchang4/2027countdown/releases/download/codex-v1.0.0/SHA256SUMS.txt). If they differ, discard the ZIP.
+Compare the result with the matching entry in [SHA256SUMS.txt](https://github.com/gggchang4/2027countdown/releases/download/codex-v1.1.0/SHA256SUMS.txt). If they differ, discard the ZIP.
 
 **Mac Terminal**
 
@@ -61,7 +63,8 @@ Get-FileHash "$HOME\Downloads\Countdown2027-Codex-Windows-x64.zip" -Algorithm SH
 | **Scale** | Choose 80%, 100% or 125%. |
 | **Dark mode** and **中文 / English** | Switch appearance and language. |
 | **Animations** and **Replay intro** | Pause motion while the clock keeps running, or replay the opening and resume motion. |
-| **Lock position and click through** | Pass clicks to the desktop. Use the menu bar or tray to unlock. |
+| **Lock position** | Prevent dragging while keeping bubble clicks, calendar hover and the right-click menu available. |
+| **Always on top** | Keep Dot above ordinary app windows, even with the position locked. Turn it off to return to the desktop. |
 | **Reset position** | Return to the primary display. |
 
 | Light mode on Mac | Light mode on Windows |
@@ -101,4 +104,4 @@ Builds go to `dist/codex-macos/` and `dist/codex/`. Pass `--self-test <output-di
 
 This is an independent fan project. Codex and Dot belong to OpenAI. The opening uses the [Dots introduction](https://openai.com/index/introducing-dots/). The white companion uses the [Blossie model](https://chatgpt.com/dots/) with custom idle, turn and jump animations. Both apps draw the same pre-rendered transparent frames at 25 fps.
 
-[All editions](../) · [Claude Edition](../claude/)
+[2027 Countdown](../../) · [Claude Edition](../claude/) · [Previous release (1.0.0)](https://github.com/gggchang4/2027countdown/releases/tag/codex-v1.0.0)

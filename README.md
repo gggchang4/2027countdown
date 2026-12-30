@@ -1,34 +1,69 @@
-# 2027 Countdown
+<h1 align="center">2027 Countdown</h1>
 
-I'm making a few fun little things to welcome 2027. Feel free to use them!
+<p align="center"><strong>What if the year had a <code>/usage</code> screen?</strong></p>
 
-Pick a desktop companion. Both widgets count down to **January 1, 2027 at midnight in your time zone**. Each has its own settings and works without an account.
+<p align="center">
+  <a href="#download">Download</a> &nbsp;·&nbsp;
+  <a href="https://raw.githubusercontent.com/gggchang4/2027countdown/main/docs/preview/countdown-2027.mp4">Watch the 23-second demo (MP4)</a> &nbsp;·&nbsp;
+  <a href="editions/">Build from source</a>
+</p>
+
+<p align="center">
+  <a href="docs/preview/desktop.png">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/preview/desktop.png">
+      <img src="docs/preview/desktop.gif" width="100%" alt="Clawd opens the month and day bars while Dot turns to a calendar showing 284 completed days. Both desktop widgets show 22.01% of 2026 left.">
+    </picture>
+  </a>
+  <br>
+  <sub>Windows preview · October 12, 2026 · <a href="docs/preview/desktop.png">Full-size still</a></sub>
+</p>
+
+I made two little desktop widgets to welcome 2027. Clawd watches the year run down. Dot lights up a square for every day that’s gone by. Feel free to use either one, or run them side by side.
 
 ## Download
 
-| Edition | macOS 12+ · Apple silicon & Intel | Windows 11 · x64 | Guide |
+Both count down to **January 1, 2027 at midnight in your time zone**. They work offline and don’t need an account.
+
+| Edition | macOS 12+ · Apple silicon & Intel | Windows 11 · x64 | Setup & controls |
 | --- | --- | --- | --- |
-| **Codex** · Dot and a calendar | [Universal ZIP](https://github.com/gggchang4/2027countdown/releases/download/codex-v1.0.0/Countdown2027-Codex-macOS-universal.zip) | [Windows ZIP](https://github.com/gggchang4/2027countdown/releases/download/codex-v1.0.0/Countdown2027-Codex-Windows-x64.zip) | [Setup & controls](editions/codex/) |
-| **Claude** · Clawd and a terminal | [Universal ZIP](https://github.com/gggchang4/2027countdown/releases/download/claude-v1.1.0/Countdown2027-macOS-universal.zip) | [Windows ZIP](https://github.com/gggchang4/2027countdown/releases/download/claude-v1.1.0/Countdown2027-Windows-x64.zip) | [Setup & controls](editions/claude/) |
+| **Claude** · [1.2.0](https://github.com/gggchang4/2027countdown/releases/tag/claude-v1.2.0) | [Download for Mac](https://github.com/gggchang4/2027countdown/releases/download/claude-v1.2.0/Countdown2027-macOS-universal.zip) | [Download for Windows](https://github.com/gggchang4/2027countdown/releases/download/claude-v1.2.0/Countdown2027-Windows-x64.zip) | [Claude guide](editions/claude/) |
+| **Codex** · [1.1.0](https://github.com/gggchang4/2027countdown/releases/tag/codex-v1.1.0) | [Download for Mac](https://github.com/gggchang4/2027countdown/releases/download/codex-v1.1.0/Countdown2027-Codex-macOS-universal.zip) | [Download for Windows](https://github.com/gggchang4/2027countdown/releases/download/codex-v1.1.0/Countdown2027-Codex-Windows-x64.zip) | [Codex guide](editions/codex/) |
 
-**Mac** — Unzip, move the app to Applications, then open it. **Windows** — Choose **Extract All** and open the EXE inside. Show your desktop and look near the top right. Drag the widget to move it.
+- **Mac** — Unzip, move the app to **Applications** and open it. Look for a clock or calendar in the menu bar.
+- **Windows** — Choose **Extract All**, open the EXE and press **Win+D** to see your desktop. The controls are also in the notification area.
 
-The Mac apps are ad hoc signed and unnotarized. The Windows executables are unsigned. Find launch instructions in each guide and SHA-256 checksums in the [Codex](https://github.com/gggchang4/2027countdown/releases/tag/codex-v1.0.0) and [Claude](https://github.com/gggchang4/2027countdown/releases/tag/claude-v1.1.0) releases.
+The Mac apps are ad hoc signed and unnotarized. The Windows apps are unsigned. Each [release](https://github.com/gggchang4/2027countdown/releases) includes SHA-256 checksums. To update, quit the running copy before replacing it.
 
-## Codex Edition
+## Two ways to watch the year
 
-Click Dot's bubble to see all 365 days. Blue squares mark days that have passed. The percentage tells you how much of the year is left.
+<table>
+  <tr>
+    <th width="50%">Claude · Time left</th>
+    <th width="50%">Codex · Days gone by</th>
+  </tr>
+  <tr>
+    <td align="center"><a href="editions/claude/"><img src="editions/claude/preview/macos-light.png" alt="A light terminal with Clawd and one remaining-year bar on macOS"></a></td>
+    <td align="center"><a href="editions/codex/"><img src="editions/codex/preview/macos-expanded.png" alt="Dot beside the dark calendar on macOS. Blue squares show completed days and an outline marks today."></a></td>
+  </tr>
+  <tr>
+    <td valign="top">Click the bar or <code>/usage</code> to see what’s left of the month and day. Open <strong>Status</strong> to check the target time and UTC offset.</td>
+    <td valign="top">Click the bubble to reveal all 365 days. Hover over a square to read the date. The next square turns blue at local midnight.</td>
+  </tr>
+  <tr>
+    <td align="center"><a href="editions/claude/preview/midnight.gif">Watch Clawd at midnight</a></td>
+    <td align="center"><a href="editions/codex/preview/new-year.gif">Watch Dot at midnight</a></td>
+  </tr>
+</table>
 
-<a href="editions/codex/"><img src="editions/codex/preview/bubble.gif" width="474" alt="Dot turns toward the calendar as the countdown bubble opens and another day lights up"></a>
+### Make it yours
 
-[See both platforms](editions/codex/#using-the-widget) · [Watch midnight](editions/codex/preview/new-year.gif)
+Drag a widget into place, then right-click it. **Lock position** prevents accidental drags while keeping clicks and hover active. **Always on top** keeps it above other apps. You can use both settings together, and each widget remembers its own choices.
 
-## Claude Edition
+Switch between light and dark, change the scale or pause animations. The clock keeps ticking either way.
 
-What if the year had a `/usage` screen? Clawd keeps track of the time left in 2026. Click the bar to reveal the month and day.
+---
 
-<a href="editions/claude/"><img src="editions/claude/preview/countdown.gif" width="544" alt="Clawd walking beside a terminal bar that shows the percentage of the year remaining"></a>
+[Earlier releases](https://github.com/gggchang4/2027countdown/releases) · [Builds & tests](https://github.com/gggchang4/2027countdown/actions/workflows/desktop.yml) · [Report an issue](https://github.com/gggchang4/2027countdown/issues)
 
-[See both platforms](editions/claude/#using-the-widget) · [Watch the last ten seconds](editions/claude/preview/midnight.gif)
-
-[Build from source](editions/) · An independent fan project.
+An independent fan project. Claude and Clawd belong to Anthropic. Codex and Dot belong to OpenAI.
