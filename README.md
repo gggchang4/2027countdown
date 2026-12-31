@@ -4,7 +4,8 @@
 
 <p align="center">
   <a href="#download">Get the widgets</a> &nbsp;·&nbsp;
-  <a href="https://raw.githubusercontent.com/gggchang4/2027countdown/main/docs/preview/countdown-2027.mp4">Demo &amp; midnight countdown (MP4 · 23s)</a> &nbsp;·&nbsp;
+  <a href="docs/preview/midnight.gif">Watch midnight together</a> &nbsp;·&nbsp;
+  <a href="https://raw.githubusercontent.com/gggchang4/2027countdown/main/docs/preview/countdown-2027.mp4">Full demo (MP4)</a> &nbsp;·&nbsp;
   <a href="editions/">Build from source</a>
 </p>
 
@@ -27,8 +28,8 @@ Both count down to **January 1, 2027 at midnight in your time zone**. They work 
 
 | Edition | macOS 12+ · Apple silicon & Intel | Windows 11 · x64 | Setup & controls |
 | --- | --- | --- | --- |
-| **Claude** · [1.2.0](https://github.com/gggchang4/2027countdown/releases/tag/claude-v1.2.0) | [Download for Mac](https://github.com/gggchang4/2027countdown/releases/download/claude-v1.2.0/Countdown2027-macOS-universal.zip) | [Download for Windows](https://github.com/gggchang4/2027countdown/releases/download/claude-v1.2.0/Countdown2027-Windows-x64.zip) | [Claude guide](editions/claude/) |
-| **Codex** · [1.1.0](https://github.com/gggchang4/2027countdown/releases/tag/codex-v1.1.0) | [Download for Mac](https://github.com/gggchang4/2027countdown/releases/download/codex-v1.1.0/Countdown2027-Codex-macOS-universal.zip) | [Download for Windows](https://github.com/gggchang4/2027countdown/releases/download/codex-v1.1.0/Countdown2027-Codex-Windows-x64.zip) | [Codex guide](editions/codex/) |
+| **Claude** · [1.3.0](https://github.com/gggchang4/2027countdown/releases/tag/claude-v1.3.0) | [Download for Mac](https://github.com/gggchang4/2027countdown/releases/download/claude-v1.3.0/Countdown2027-macOS-universal.zip) | [Download for Windows](https://github.com/gggchang4/2027countdown/releases/download/claude-v1.3.0/Countdown2027-Windows-x64.zip) | [Claude guide](editions/claude/) |
+| **Codex** · [1.2.0](https://github.com/gggchang4/2027countdown/releases/tag/codex-v1.2.0) | [Download for Mac](https://github.com/gggchang4/2027countdown/releases/download/codex-v1.2.0/Countdown2027-Codex-macOS-universal.zip) | [Download for Windows](https://github.com/gggchang4/2027countdown/releases/download/codex-v1.2.0/Countdown2027-Codex-Windows-x64.zip) | [Codex guide](editions/codex/) |
 
 - **Mac** — Unzip, move the app to **Applications** and open it. Look for a clock or calendar in the menu bar.
 - **Windows** — Choose **Extract All**, open the EXE and press **Win+D** to see your desktop. The controls are also in the notification area.
@@ -50,11 +51,22 @@ The Mac apps are ad hoc signed and unnotarized. The Windows apps are unsigned. E
     <td valign="top">Click the bar or <code>/usage</code> to see what’s left of the month and day. Open <strong>Status</strong> to check the target time and UTC offset.</td>
     <td valign="top">Click the bubble to reveal all 365 days. Hover over a square to read the date. The next square turns blue at local midnight.</td>
   </tr>
-  <tr>
-    <td align="center"><a href="editions/claude/preview/midnight.gif">Watch Clawd at midnight</a></td>
-    <td align="center"><a href="editions/codex/preview/new-year.gif">Watch Dot at midnight</a></td>
-  </tr>
 </table>
+
+### At midnight
+
+When 2027 arrives in your time zone, Clawd and Dot jump in sync. The fireworks play once for 3.2 seconds. **Happy New Year!** stays on screen, even if you’ve turned animations off.
+
+<p align="center">
+  <a href="docs/preview/midnight.gif">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/preview/midnight.png">
+      <img src="docs/preview/midnight.gif" width="100%" alt="The last three seconds of 2026. Clawd and Dot jump together as the last square lights up and both widgets say Happy New Year!">
+    </picture>
+  </a>
+  <br>
+  <sub>Simulated midnight · <a href="editions/claude/preview/midnight.gif">Clawd in the terminal</a> · <a href="editions/codex/preview/new-year.gif">Dot in Chinese</a></sub>
+</p>
 
 ### Make it yours
 
