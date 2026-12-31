@@ -51,6 +51,16 @@ static class MotionTest
                   "Intro replay after landing");
             Check(Blossie.At(expanded, true, 9000, 50, 2100).Track ==
                   (expanded ? Blossie.Clip.Open : Blossie.Clip.Close), "Turn after celebration");
+            int switchAt = NewYearShow.Duration;
+            foreach (int start in new[] { -20000, -500, 840, 2000 }) {
+                // Rebase on a clock tick, then age the pose without another
+                // greeting sample. A replay requested at 2 s stays in progress.
+                long introAge = Blossie.IntroAfterHop(3000 - start, 3000) + switchAt - 3000;
+                var expected = Blossie.At(expanded, true, switchAt - start, 9000, switchAt);
+                var next = Blossie.At(expanded, true, introAge, 9000, -1);
+                Check(next.Track == expected.Track && next.Index == expected.Index,
+                      "No pose jump or interrupted intro at calendar rollover");
+            }
         }
     }
 

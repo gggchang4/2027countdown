@@ -108,7 +108,8 @@ class WidgetView: NSView {
     var showStatus = false
     var motion = true
     var zoom: CGFloat = 1
-    var now = Date()
+    private(set) var usage = YearUsage(now: Date())
+    var now = Date() { didSet { usage = YearUsage(now: now) } }
     var clockState = "System time"
     var hover: Hit = .none
     override var isFlipped: Bool { true }
@@ -201,6 +202,16 @@ class WidgetView: NSView {
         CTLineDraw(line, g)
     }
 
+    // Start the new loop in Clawd's centered landing pose and end in the
+    // matching pose for the final ten seconds. Spread the partial loop over
+    // the full year so a restart or wake always samples the same position.
+    var mascotTime: Int64 {
+        let delta = usage.msSinceTarget - usage.msLeft
+        guard usage.year >= 2027, delta < -10_000 else { return delta }
+        let length = Int64(usage.span.duration * 1_000) - NewYearShow.duration - 10_000
+        return delta - (delta + 10_000) * (length % 26_000) / length
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         guard let g = NSGraphicsContext.current?.cgContext else { return }
         g.saveGState()
@@ -208,17 +219,17 @@ class WidgetView: NSView {
         defer { g.restoreGState(); g.textMatrix = oldMatrix }
         g.clear(dirtyRect)
         g.scaleBy(x: zoom, y: zoom)
-        let u = YearUsage(now: now)
+        let u = usage
         let arrived = u.msLeft == 0
-        drawShell(g)
+        drawShell(g, targetYear: u.targetYear)
         text(g, arrived ? NewYearShow.greeting : "Welcome back!", 83, (arrived ? 65 : 69) + extra / 2,
              arrived ? 13 : 14, strong, bold: true, align: .center)
         if arrived && motion {
             NewYearShow.draw(g, ms: u.msSinceTarget, dark: dark, pixel: true, offset: extra / 2)
         }
-        atlas?.draw(g, delta: u.msSinceTarget - u.msLeft, motion: motion, dark: dark, offset: extra / 2)
+        atlas?.draw(g, delta: mascotTime, motion: motion, dark: dark, offset: extra / 2)
         if arrived {
-            text(g, "2027", 83, 146 + extra / 2, 15, accent, bold: true, align: .center)
+            text(g, String(u.targetYear), 83, 146 + extra / 2, 15, accent, bold: true, align: .center)
             for x: CGFloat in [53, 113] {
                 NewYearShow.star(g, at: CGPoint(x: x, y: 141 + extra / 2),
                                  radius: 4, color: accent, pixel: true)
@@ -230,7 +241,7 @@ class WidgetView: NSView {
         drawFooter(g, arrived)
     }
 
-    private func drawShell(_ g: CGContext) {
+    private func drawShell(_ g: CGContext, targetYear: Int) {
         if !transparent {
             let rect = CGRect(x: 0.5, y: 0.5, width: 511, height: drawnHeight - 1)
             let path = CGPath(roundedRect: rect, cornerWidth: 10, cornerHeight: 10, transform: nil)
@@ -274,7 +285,7 @@ class WidgetView: NSView {
         g.addLine(to: CGPoint(x: 155, y: bottom - 7))
         g.strokePath()
         text(g, "Countdown", 34, 46, 14, accent)
-        text(g, "2027", 118, 46, 14, soft)
+        text(g, String(targetYear), 118, 46, 14, soft)
     }
 
     private func drawPanel(_ g: CGContext, _ u: YearUsage, _ arrived: Bool) {
@@ -297,8 +308,8 @@ class WidgetView: NSView {
             g.saveGState()
             g.clip(to: clip)
             g.translateBy(x: shift - width, y: 0)
-            text(g, arrived ? "Countdown complete" : "Countdown to 2027", 171, 103, 14, strong, bold: true)
-            text(g, "Target   Jan 1, 2027 00:00 (\(u.zone))", 171, 124, 13, ink)
+            text(g, arrived ? "Countdown complete" : "Countdown to \(u.targetYear)", 171, 103, 14, strong, bold: true)
+            text(g, "Target   Jan 1, \(u.targetYear) 00:00 (\(u.zone))", 171, 124, 13, ink)
             text(g, "Clock    " + clockState, 171, 145, 13, soft)
             g.restoreGState()
         }
@@ -308,13 +319,13 @@ class WidgetView: NSView {
         g.clip(to: clip)
         g.translateBy(x: shift, y: 0)
         let prefix = arrived ? "Ended " : "Resets "
-        row(g, 103, arrived ? "2026 complete" : "Current year (2026)", arrived ? 0 : u.annualLeft,
-            prefix + "Jan 1, 2027 at 00:00 (\(u.zone))")
+        row(g, 103, arrived ? "\(u.year) complete" : "Current year (\(u.year))", u.annualLeft,
+            prefix + "Jan 1, \(u.targetYear) at 00:00 (\(u.zone))")
         if extra > 0 {
-            row(g, 175, arrived ? "December 2026" : "Current month (\(u.monthName))", arrived ? 0 : u.monthlyLeft,
-                prefix + (arrived ? "Jan 1" : u.nextMonth) + " at 00:00")
-            row(g, 247, arrived ? "Dec 31, 2026" : "Current day (\(u.dayLabel))", arrived ? 0 : u.dailyLeft,
-                prefix + (arrived ? "Jan 1" : u.nextDay) + " at 00:00")
+            row(g, 175, arrived ? "\(u.monthName) \(u.year)" : "Current month (\(u.monthName))", u.monthlyLeft,
+                prefix + u.nextMonth + " at 00:00")
+            row(g, 247, arrived ? "\(u.dayLabel), \(u.year)" : "Current day (\(u.dayLabel))", u.dailyLeft,
+                prefix + u.nextDay + " at 00:00")
         }
     }
 

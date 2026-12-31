@@ -109,11 +109,12 @@ static partial class Face
             g.DrawLine(divider,SplitX,48,SplitX,bottom-7);
         }
         TerminalText.Line(g,accent,"Countdown",34,46,14);
-        TerminalText.Line(g,soft,"2027",34+10*TerminalText.Cell(14),46,14);
+        string year=u.TargetYear.ToString(CultureInfo.InvariantCulture);
+        TerminalText.Line(g,soft,year,34+10*TerminalText.Cell(14),46,14);
 
         if(t.Arrived) {
             Centered(g,strong,NewYearShow.Greeting,83,65+extra/2,13,true);
-            Centered(g,accent,"2027",83,146+extra/2,15,true);
+            Centered(g,accent,year,83,146+extra/2,15,true);
             NewYearShow.Star(g,accent,53,141+extra/2,true);
             NewYearShow.Star(g,accent,113,141+extra/2,true);
         } else {
@@ -148,23 +149,25 @@ static partial class Face
         int offset=Math.Abs(u.TargetOffsetMinutes);
         string zone=String.Format(CultureInfo.InvariantCulture,"UTC{0}{1:00}:{2:00}",
             u.TargetOffsetMinutes>=0?"+":"-",offset/60,offset%60);
+        string year=u.CalendarYear.ToString(CultureInfo.InvariantCulture);
+        string target=u.TargetYear.ToString(CultureInfo.InvariantCulture);
         if(showStatus) {
-            TerminalText.Line(g,strong,t.Arrived?"Countdown complete":"Countdown to 2027",ColumnX,103,14,true);
-            TerminalText.Line(g,ink,"Target   Jan 1, 2027 00:00 ("+zone+")",ColumnX,124,13);
+            TerminalText.Line(g,strong,t.Arrived?"Countdown complete":"Countdown to "+target,ColumnX,103,14,true);
+            TerminalText.Line(g,ink,"Target   Jan 1, "+target+" 00:00 ("+zone+")",ColumnX,124,13);
             TerminalText.Line(g,soft,"Clock    "+clockState,ColumnX,145,13);
         } else {
-            UsageRow(g,103,t.Arrived?"2026 complete":"Current year (2026)",t.Arrived?0:1-u.Annual,
-                (t.Arrived?"Ended":"Resets")+" Jan 1, 2027 at 00:00 ("+zone+")",strong,soft,violet,dark);
+            UsageRow(g,103,t.Arrived?year+" complete":"Current year ("+year+")",t.Arrived?0:1-u.Annual,
+                (t.Arrived?"Ended":"Resets")+" Jan 1, "+target+" at 00:00 ("+zone+")",strong,soft,violet,dark);
         }
         if(expanded && !showStatus) {
-            var date=t.Arrived?new DateTime(2026,12,31):new DateTime(u.Year,u.Month,u.Day);
+            var date=t.Arrived?new DateTime(u.CalendarYear,12,31):new DateTime(u.Year,u.Month,u.Day);
             var monthEnd=new DateTime(date.Year,date.Month,1).AddMonths(1);
             var dayEnd=date.AddDays(1);
             string prefix=t.Arrived?"Ended ":"Resets ";
-            UsageRow(g,175,t.Arrived?"December 2026":"Current month ("+date.ToString("MMMM",CultureInfo.InvariantCulture)+")",
+            UsageRow(g,175,t.Arrived?"December "+year:"Current month ("+date.ToString("MMMM",CultureInfo.InvariantCulture)+")",
                 t.Arrived?0:1-u.Monthly,prefix+monthEnd.ToString("MMM d",CultureInfo.InvariantCulture)+" at 00:00",
                 strong,soft,violet,dark);
-            UsageRow(g,247,t.Arrived?"Dec 31, 2026":"Current day ("+date.ToString("MMM d",CultureInfo.InvariantCulture)+")",
+            UsageRow(g,247,t.Arrived?"Dec 31, "+year:"Current day ("+date.ToString("MMM d",CultureInfo.InvariantCulture)+")",
                 t.Arrived?0:1-u.Daily,prefix+dayEnd.ToString("MMM d",CultureInfo.InvariantCulture)+" at 00:00",
                 strong,soft,violet,dark);
         }

@@ -56,7 +56,6 @@ public static class Desktop
             Load();
             BuildMenu();
             tray.Icon = icon;
-            tray.Text = "Countdown 2027 · Claude Edition";
             tray.ContextMenuStrip = menu;
             tray.Visible = true;
             clock.Tick += delegate { RefreshFace(); };
@@ -154,6 +153,8 @@ public static class Desktop
                 TimeZoneInfo.ClearCachedData();
                 zone = TimeZoneInfo.Local;
             }
+            var usage = new Usage(now, zone);
+            tray.Text = "Countdown " + usage.TargetYear + " · Claude Edition";
             try {
                 if (Attach()) {
                     var screen = automatic ? Screen.PrimaryScreen : Screen.FromPoint(anchor);
@@ -164,7 +165,7 @@ public static class Desktop
                     tab.Target(showStatus, sampleMs, motion ? 195 : 0);
                     pendingLayout = details.Active(sampleMs) || tab.Active(sampleMs);
                     if (scene != null) scene.Dispose();
-                    scene = new Face.Scene(new Usage(now, zone), scale, dark, transparent, expanded,
+                    scene = new Face.Scene(usage, scale, dark, transparent, expanded,
                                            sampleMs, showStatus, showStatus || tab.Active(sampleMs) ? ClockSummary() : "",
                                            details.Active(sampleMs), tab.Active(sampleMs));
                     size = scene.SurfaceSize;
@@ -193,10 +194,7 @@ public static class Desktop
                 ReleaseScene();
             }
             if (menu.Visible) UpdateStatus();
-            // Recompute the next boundary after every frame. A delayed paint or a
-            // suspended PC can never accumulate error as a decrementing timer would.
-            long until = now - now % 1000 + 1005 - Now();
-            clock.Interval = (int)Math.Max(10, Math.Min(1005, until));
+            clock.Interval = usage.NextRefreshMs(Now());
             clock.Start();
         }
 

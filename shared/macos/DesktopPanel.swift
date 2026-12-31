@@ -43,6 +43,14 @@ final class DesktopPanel: NSPanel {
         if isVisible { orderFrontRegardless() }
     }
 
+    func updateYear(_ year: Int, item: NSStatusItem?, suffix: String = "") {
+        let label = "\(year) Countdown" + suffix
+        guard title != label else { return }
+        title = label
+        item?.button?.toolTip = label
+        if item?.button?.image == nil { item?.button?.title = String(String(year).suffix(2)) }
+    }
+
     func toggleLock() {
         locked.toggle()
         settings.set(locked, forKey: "locked")

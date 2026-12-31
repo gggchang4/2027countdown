@@ -60,7 +60,6 @@ public static class Desktop
             Load();
             BuildMenu();
             tray.Icon = icon;
-            tray.Text = "Countdown 2027 · Codex Edition";
             tray.ContextMenuStrip = menu;
             tray.Visible = true;
             clock.Tick += delegate { RefreshFace(); };
@@ -160,13 +159,23 @@ public static class Desktop
                 TimeZoneInfo.ClearCachedData();
                 zone = TimeZoneInfo.Local;
             }
+            var next = new Usage(now, zone);
+            bool newCalendar = sample == null || next.TargetYear != sample.TargetYear;
+            if (newCalendar) tray.Text = "Countdown " + next.TargetYear + " · Codex Edition";
             try {
                 if (Attach()) {
                     int dpi = (int)GetDpiForWindow(Handle);
                     scale = percent / 100f * (dpi == 0 ? 96 : dpi) / 96f;
-                    var next = new Usage(now, zone);
-                    if (sample != null && Bubble.Elapsed(next) == Bubble.Elapsed(sample)+1)
+                    if (newCalendar) {
+                        midnightAt = -1000000;
+                        hover = tracking && !drag.Enabled && !menu.Visible ? PointerDay(next) : -1;
+                    } else if (next.DaysElapsed == sample.DaysElapsed + 1) {
                         midnightAt = sampleMs;
+                    }
+                    if (next.MsLeft == 0) {
+                        if (sample == null) introAt = -1000000;
+                        introAt = sampleMs - Blossie.IntroAfterHop(sampleMs - introAt, next.MsSinceTarget);
+                    }
                     sample = next;
                     targetAt = sampleMs + next.MsLeft - next.MsSinceTarget;
                     Draw(true);
@@ -177,10 +186,7 @@ public static class Desktop
                 animation.Stop();
             }
             if (menu.Visible) UpdateStatus();
-            // Recompute the next boundary after every frame. A delayed paint or a
-            // suspended PC can never accumulate error as a decrementing timer would.
-            long until = now - now % 1000 + 1005 - Now();
-            clock.Interval = (int)Math.Max(10, Math.Min(1005, until));
+            clock.Interval = next.NextRefreshMs(Now());
             clock.Start();
         }
 
@@ -223,6 +229,13 @@ public static class Desktop
             return new Point(p.X-position.X, p.Y-position.Y);
         }
 
+        int PointerDay(Usage calendar)
+        {
+            if (calendar == null || progress != 1 || scale <= 0) return -1;
+            var pt = Pointer();
+            return Bubble.DayAt(calendar, pt.X/scale - Bubble.Pad, pt.Y/scale - Bubble.Pad);
+        }
+
         void SetHover(int day)
         {
             if (hover == day) return;
@@ -252,9 +265,7 @@ public static class Desktop
                             };
                             tracking=TrackMouseEvent(ref request);
                         }
-                        var pt = Pointer();
-                        SetHover(progress == 1 && scale > 0 ?
-                            Bubble.DayAt(pt.X/scale - Bubble.Pad, pt.Y/scale - Bubble.Pad) : -1);
+                        SetHover(PointerDay(sample));
                     }
                     return;
                 case 0x02A3: // WM_MOUSELEAVE

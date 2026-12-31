@@ -18,19 +18,36 @@ static class WidgetTest
         var sample = new Usage(midnight - 80L*86400000 - 30344000, TimeZoneInfo.Utc);
         var last = new Usage(midnight - 1, TimeZoneInfo.Utc);
         var end = new Usage(midnight, TimeZoneInfo.Utc);
-        Check(Bubble.Elapsed(first) == 0 && Bubble.Percent(first) == "100.00%", "Jan 1");
-        Check(Bubble.Elapsed(sample) == 284 && Bubble.Percent(sample) == "22.01%", "Oct 12");
+        Check(first.DaysElapsed == 0 && Bubble.Percent(first) == "100.00%", "Jan 1");
+        Check(sample.DaysElapsed == 284 && Bubble.Percent(sample) == "22.01%", "Oct 12");
         Check(Bubble.Clock(sample, false) == "80d 08:25:44", "Countdown");
-        Check(Bubble.Elapsed(last) == 364 && Bubble.Percent(last) == "<0.01%" &&
+        Check(last.DaysElapsed == 364 && Bubble.Percent(last) == "<0.01%" &&
             Bubble.Clock(last, false) == "00:00:01", "Last millisecond");
-        Check(Bubble.Elapsed(end) == 365 && Bubble.Percent(end) == "0.00%" &&
+        Check(end.DaysElapsed == 365 && Bubble.Percent(end) == "0.00%" &&
             Bubble.Clock(end, false) == "00:00:00", "Midnight");
         var pacific = TimeZoneInfo.FindSystemTimeZoneById("Pacific Standard Time");
         long wall = new DateTimeOffset(2026,3,9,7,0,0,TimeSpan.Zero).ToUnixTimeMilliseconds();
-        Check(Bubble.Elapsed(new Usage(wall-1, pacific)) == 66 &&
-            Bubble.Elapsed(new Usage(wall, pacific)) == 67, "23-hour calendar day");
-        Check(Bubble.DayAt(99,106) == -1 && Bubble.DayAt(99,120) == 0 &&
-            Bubble.DayAt(359,120) == 364 && Bubble.DayAt(359,130) == -1, "Calendar alignment");
+        Check(new Usage(wall-1, pacific).DaysElapsed == 66 &&
+            new Usage(wall, pacific).DaysElapsed == 67, "23-hour calendar day");
+        Check(Bubble.DayAt(sample,99,106) == -1 && Bubble.DayAt(sample,99,120) == 0 &&
+            Bubble.DayAt(sample,359,120) == 364 && Bubble.DayAt(sample,359,130) == -1, "Calendar alignment");
+        var next = new Usage(midnight + NewYearShow.Duration, TimeZoneInfo.Utc);
+        Check(next.TargetYear == 2028 && next.DaysElapsed == 0 && Bubble.Percent(next) == ">99.99%" &&
+            Bubble.Clock(next, false) == "364d 23:59:57", "Live clock immediately after greeting");
+        Check(Bubble.DayAt(next,99,120) == -1 && Bubble.DayAt(next,99,125) == 0 &&
+            Bubble.DayAt(next,359,125) == 364, "Shift to Friday for 2027");
+        var leap = new Usage(new DateTimeOffset(2028,2,29,12,0,0,TimeSpan.Zero).ToUnixTimeMilliseconds(),
+                             TimeZoneInfo.Utc);
+        Check(leap.DaysInYear == 366 && Bubble.DayAt(leap,145,111) == leap.DaysElapsed &&
+            Bubble.DayAt(leap,360,136) == 365, "Leap day and final Sunday of 2028");
+        var wide = new Usage(new DateTimeOffset(2041,1,1,0,0,0,TimeSpan.Zero).ToUnixTimeMilliseconds(),
+                             TimeZoneInfo.Utc);
+        Check(Bubble.DayAt(wide,98,136) == 0 && Bubble.DayAt(wide,363,106) == 365 &&
+            Bubble.DayAt(wide,363,111) == -1, "54th column for a Sunday-start leap year");
+        using (var image = Bubble.Background(wide, 2, 1, true, true, -1, -1)) {
+            Check(image.GetPixel(758,244).ToArgb() == Color.FromArgb(101,181,255).ToArgb(),
+                  "Last day still visible at midnight in a 54-column year");
+        }
         Check(Bubble.Hit(290,60,0) && !Bubble.Hit(320,120,0) && Bubble.Hit(320,120,1) &&
             !Bubble.Hit(35,20,1), "Click target");
         Check(Bubble.Progress(true,0,0) == 0 && Bubble.Progress(true,0,360) == 1 &&

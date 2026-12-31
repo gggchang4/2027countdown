@@ -67,6 +67,16 @@ sealed class Blossie : IDisposable
 
     public static int Duration(Clip track) { return FrameMs(track) * Counts[(int)track]; }
 
+    static int Landing { get { return HopDelay + Duration(Clip.Hop); } }
+
+    // The hop interrupts an earlier intro. Keep the same loop phase when the
+    // calendar switches years, but let an explicit replay after landing run.
+    public static long IntroAfterHop(long introAge, long newYearAge)
+    {
+        long sinceLanding = newYearAge - Landing;
+        return introAge > sinceLanding ? Duration(Clip.Intro) + sinceLanding : introAge;
+    }
+
     public static Pose At(bool expanded, bool motion, long introAge, long toggleAge, long newYearAge,
                           float initial = -1)
     {
@@ -76,11 +86,8 @@ sealed class Blossie : IDisposable
         // neutral pose. A paused widget need not decode a 185-frame sheet.
         if (!motion) return new Pose(expanded ? Clip.Close : Clip.Open, 0);
         if (newYearAge >= 0) {
-            long sinceLanding = newYearAge - HopDelay - Duration(Clip.Hop);
-            if (sinceLanding < 0) return new Pose(Clip.Hop, newYearAge - HopDelay, loop);
-            // Midnight interrupts an earlier intro. A later replay still starts
-            // at frame zero, and delayed ticks sample the loop at its true age.
-            if (introAge > sinceLanding) introAge = Duration(Clip.Intro) + sinceLanding;
+            if (newYearAge < Landing) return new Pose(Clip.Hop, newYearAge - HopDelay, loop);
+            introAge = IntroAfterHop(introAge, newYearAge);
         }
         if (introAge < Duration(Clip.Intro)) return new Pose(Clip.Intro, introAge, loop);
         if (toggleAge < Duration(turn)) {

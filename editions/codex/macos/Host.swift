@@ -3,7 +3,7 @@ import AppKit
 @MainActor
 final class WidgetHost: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let widget = WidgetView(frame: NSRect(origin: .zero, size: WidgetView.small))
-    private let panel = DesktopPanel(size: WidgetView.small, title: "2027 Countdown Codex")
+    private let panel = DesktopPanel(size: WidgetView.small, title: "New Year Countdown Codex")
     private let settings = UserDefaults.standard
     private var statusItem: NSStatusItem?
     private var timer: Timer?
@@ -33,10 +33,7 @@ final class WidgetHost: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let image = NSImage(systemSymbolName: "calendar", accessibilityDescription: panel.title) {
             image.isTemplate = true
             item.button?.image = image
-        } else {
-            item.button?.title = "27"
         }
-        item.button?.toolTip = panel.title
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
@@ -72,15 +69,18 @@ final class WidgetHost: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func refresh(force: Bool = false) {
         let now = Date()
         widget.update(now: now, time: ProcessInfo.processInfo.systemUptime, force: force)
+        panel.updateYear(widget.usage.targetYear, item: statusItem, suffix: " Codex")
         if widget.motion { widget.prepareNextLoop() }
         if lastSize != widget.logicalSize { layout() }
         let interval: TimeInterval = widget.transitioning ? 1.0 / 60 : widget.motion ? 1.0 / 25 : 1
-        if !force && timer?.timeInterval == interval { return }
+        if !force && timer?.timeInterval == interval {
+            if !widget.motion { timer?.fireDate = widget.usage.nextTick(after: now) }
+            return
+        }
         timer?.invalidate()
         let next = Timer(timeInterval: interval, target: self, selector: #selector(timerFired(_:)),
                          userInfo: nil, repeats: true)
-        next.fireDate = widget.motion ? now.addingTimeInterval(interval) :
-            Date(timeIntervalSince1970: floor(now.timeIntervalSince1970) + 1.005)
+        next.fireDate = widget.motion ? now.addingTimeInterval(interval) : widget.usage.nextTick(after: now)
         timer = next
         RunLoop.main.add(next, forMode: .common)
     }

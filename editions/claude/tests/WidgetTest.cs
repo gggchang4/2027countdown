@@ -46,12 +46,13 @@ static class WidgetTest
               "Percent rounding or early zero");
 
         const long year = 365L * 86400000;
-        foreach (long left in new[] { year, year * 3 / 4, year / 2, year / 4, 0, -86400000 }) {
+        foreach (long left in new[] { year, year * 3 / 4, year / 2, year / 4, 0, -3199, -3200, -86400000 }) {
             using (var image = Snapshot(left)) {
+                long remaining = left <= -3200 ? left + year : left;
                 // Sample the middle of each terminal cell to avoid its seam.
                 for (int x = 4; x < 208; x += 8) {
                     bool lit = image.GetPixel(171 + x, 117).B > 180;
-                    Check(lit == (x < 208.0 * left / year), "Incorrect year bar at " + left);
+                    Check(lit == (x < 208.0 * remaining / year), "Incorrect year bar at " + left);
                 }
             }
         }
@@ -159,6 +160,14 @@ static class WidgetTest
         // Fireworks start beside the mascot at zero. Only compare the actual
         // central sprite for continuity across that boundary.
         var portrait = new Rectangle(58, 75, 50, 54);
+        using (var done = Snapshot(-3199, elapsed: 0))
+        using (var resumed = Snapshot(-3200, elapsed: 0))
+        using (var moving = Snapshot(-7200, elapsed: 0)) {
+            Check(!Differs(done, resumed, portrait) && Differs(resumed, moving, Actor),
+                  "The walk resumes from the landing position");
+            Check(Differs(done, resumed, Clock) && Differs(done, resumed, new Rectangle(114, 30, 42, 20)),
+                  "Clock and target caption switch together");
+        }
         foreach (long boundary in new long[] { 10000, 0 }) {
             using (var before = Snapshot(boundary + 1, elapsed: 0))
             using (var after = Snapshot(boundary, elapsed: 0))
@@ -180,7 +189,7 @@ static class WidgetTest
                   scene.HasMotion(3199) && !scene.HasMotion(3200) && scene.SameMotionFrame(3200, 4200),
                   "Refresh the last spark and clear it before stopping the timer");
             Check(!Differs(quiet, end, new Rectangle(18, 51, 128, 18)) && !Differs(quiet, end, Clock),
-                  "Greeting remains after the last frame");
+                  "Motion preferences must not affect the greeting");
         }
     }
 

@@ -59,7 +59,7 @@ static partial class Face
         readonly Color ink, accent, highlight, hintInk, statusInk;
         readonly GraphicsPath[] label, marks;
         readonly GraphicsPath detailHint;
-        readonly long targetFrameMs;
+        readonly long targetFrameMs, walkDuration;
         readonly int extra;
         public readonly bool Arrived;
         public Size SurfaceSize { get { return backing.Size; } }
@@ -76,6 +76,8 @@ static partial class Face
             if (showStatus) expanded = false;
             extra = expanded || reserveDetails ? ShellExtra : 0;
             targetFrameMs = animationOriginMs + u.MsLeft - u.MsSinceTarget;
+            if (u.CalendarYear > 2026)
+                walkDuration = u.YearDurationMs - NewYearShow.Duration - 10000;
             int height = ShellHeight + extra;
             backing = new Bitmap((int)Math.Round(ShellWidth * zoom), (int)Math.Round(height * zoom),
                                  PixelFormat.Format32bppPArgb);
@@ -185,12 +187,22 @@ static partial class Face
 
         public bool HasMotion(long ms) { return !Arrived || ms - targetFrameMs < NewYearShow.Duration; }
 
+        int PortraitFrame(long ms)
+        {
+            long delta = ms - targetFrameMs;
+            // Start walking in the same centred pose where the jump landed.
+            // Fit whole 26 s walks between the greeting and the last 10 s.
+            if (walkDuration > 0 && delta < -10000)
+                delta -= (delta + 10000) * (walkDuration % 26000) / walkDuration;
+            return Clawd.Frame(Arrived ? delta : Math.Min(-1L, delta), ms >= 0);
+        }
+
         public bool SameMotionFrame(long previous, long now)
         {
             if (previous < 0 || now < 0) return previous == now;
             if (Arrived && NewYearShow.Frame(previous-targetFrameMs) != NewYearShow.Frame(now-targetFrameMs))
                 return false;
-            if (Clawd.Frame(previous - targetFrameMs, true) != Clawd.Frame(now - targetFrameMs, true)) return false;
+            if (PortraitFrame(previous) != PortraitFrame(now)) return false;
             return Arrived || (previous / 40 == now / 40 && previous / 500 == now / 500);
         }
 
@@ -219,7 +231,7 @@ static partial class Face
                     g.Restore(portrait);
                 }
                 // The clock and greeting must have switched before the jump can start.
-                Clawd.Paint(g, Clawd.Frame(Arrived ? age : Math.Min(-1L, age), elapsedMs >= 0), dark, extra / 2);
+                Clawd.Paint(g, PortraitFrame(elapsedMs), dark, extra / 2);
                 g.TranslateTransform(0, hidden/2, MatrixOrder.Append);
                 if (hover >= ShellAction.Status && hover <= ShellAction.Usage) {
                     brush.Color = Color.FromArgb((int)((dark ? 44 : 32)*hoverOpacity), Rgb(dark ? 0xb1b9f9 : 0x5059aa));

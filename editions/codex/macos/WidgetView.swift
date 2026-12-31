@@ -12,19 +12,26 @@ private func rgb(_ value: Int) -> NSColor {
 struct Readout {
     let usage: YearUsage
     let elapsed: Int
+    let days: Int
+    let firstDay: Int
+    let lengths: [Int]
+    // A leap year starting on Sunday occupies 54 columns instead of 53.
+    var gridX: CGFloat { days + firstDay > 53 * 7 ? 14 : 16 }
     let pulseStart: Date
     let percent: String
 
     init(_ now: Date, zone: TimeZone = .autoupdatingCurrent) {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
-        let year = calendar.component(.year, from: now)
-        let ordinal = calendar.ordinality(of: .day, in: .year, for: now) ?? 1
-        elapsed = year < 2026 ? 0 : year > 2026 ? 365 : ordinal - 1
         usage = YearUsage(now: now, timeZone: zone)
+        let start = usage.span.start
+        days = calendar.range(of: .day, in: .year, for: start)!.count
+        firstDay = (calendar.component(.weekday, from: start) + 5) % 7
+        lengths = [31, days == 366 ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+        elapsed = now < start ? 0 : usage.msLeft == 0 ? days :
+            (calendar.ordinality(of: .day, in: .year, for: now) ?? 1) - 1
         percent = YearUsage.percent(usage.annualLeft)
-        pulseStart = year == 2026 ? calendar.startOfDay(for: now)
-            : calendar.date(from: DateComponents(year: 2027, month: 1, day: 1))!
+        pulseStart = usage.msLeft == 0 ? usage.span.end : calendar.startOfDay(for: now)
     }
 
     func clock(chinese: Bool) -> String {
@@ -42,11 +49,11 @@ final class WidgetView: NSView {
     private var uptime: TimeInterval = ProcessInfo.processInfo.systemUptime
     private var now = Date()
     private var sample = Readout(Date())
+    var usage: YearUsage { sample.usage }
     private var age: TimeInterval { now.timeIntervalSince(sample.pulseStart) }
     private var sampledSecond: Int64?
     private let names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
                          "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-    private let lengths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
     var dark = true
     var chinese = false
     var motion = true
@@ -83,7 +90,7 @@ final class WidgetView: NSView {
 
     // Read the date on every frame, independently of the cached one-second text.
     private var celebrationMS: Int64 {
-        guard motion, sample.elapsed == 365, age >= 0 else { return -1 }
+        guard motion, usage.msLeft == 0, age >= 0 else { return -1 }
         // Date can represent 680 ms as 679.99995 ms. Round only after arrival.
         return Int64((age * 1_000).rounded())
     }
@@ -97,14 +104,18 @@ final class WidgetView: NSView {
         let previous = animation.level
         animation.update(at: time, animated: motion)
         uptime = time
+        let movedBack = date < now
         now = date
         let second = Int64(floor(date.timeIntervalSince1970))
-        if force || sampledSecond != second {
+        // The greeting ends between two whole seconds, so invalidate the
+        // cached clock on that boundary as well as on a normal second tick.
+        if force || movedBack || sampledSecond != second || date >= (usage.rollover ?? .distantFuture) {
+            let previousUsage = usage
             let first = sampledSecond == nil
-            let beforeMidnight = sample.usage.msLeft > 0
             sampledSecond = second
             sample = Readout(date)
-            if sample.elapsed == 365 && (beforeMidnight || (first && sample.usage.msSinceTarget < NewYearShow.duration)) {
+            if previousUsage.year != usage.year { hover = nil }
+            if usage.msLeft == 0 && (first || previousUsage.rollover != usage.rollover) {
                 // Cancel an intro interrupted by midnight. Resume the appropriate
                 // loop at its neutral frame on landing, without replaying the intro.
                 animation.play(nil, at: time + max(0, Double(NewYearShow.landing) / 1_000 - age))
@@ -123,10 +134,10 @@ final class WidgetView: NSView {
 
     func day(at p: NSPoint) -> Int? {
         guard expanded && animation.level == 1 else { return nil }
-        let x = p.x / zoom - 112, y = p.y / zoom - 118
-        guard x >= 0, x < 265, y >= 0, y < 35 else { return nil }
-        let day = Int(x / 5) * 7 + Int(y / 5) - 3
-        return (0..<365).contains(day) ? day : nil
+        let x = p.x / zoom - 96 - sample.gridX, y = p.y / zoom - 118
+        guard x >= 0, x < 270, y >= 0, y < 35 else { return nil }
+        let day = Int(x / 5) * 7 + Int(y / 5) - sample.firstDay
+        return (0..<sample.days).contains(day) ? day : nil
     }
 
     @discardableResult
@@ -187,11 +198,11 @@ final class WidgetView: NSView {
         let done = sample.usage.msLeft == 0
         if done {
             let blue = rgb(dark ? 0x65b5ff : 0x1674d9)
-            label(g, "2027", 15, 24, 13, blue, weight: .semibold)
+            label(g, String(usage.targetYear), 15, 24, 13, blue, weight: .semibold)
             NewYearShow.star(g, at: CGPoint(x: 57, y: 19.5), radius: 6, color: blue, pixel: false)
             label(g, chinese ? "新年快乐！" : NewYearShow.greeting, 15, 51, 18, ink, weight: .semibold)
         } else {
-            label(g, chinese ? "距离 2027" : "Until 2027", 15, 24, 13, muted)
+            label(g, (chinese ? "距离 " : "Until ") + String(usage.targetYear), 15, 24, 13, muted)
             label(g, sample.clock(chinese: chinese), 15, 51, 18, ink, weight: .medium)
         }
         let fraction = chinese ? "剩余 " + sample.percent : sample.percent + " left"
@@ -226,15 +237,15 @@ final class WidgetView: NSView {
         if var index = hover {
             let state = index < sample.elapsed ? 0 : index == sample.elapsed ? 1 : 2
             for month in 0..<12 {
-                if index < lengths[month] {
+                if index < sample.lengths[month] {
                     let name = chinese ? "\(month + 1)月\(index + 1)日" : "\(names[month]) \(index + 1)"
                     return (name, (chinese ? ["已过", "今天", "未来"] : ["Past", "Today", "Ahead"])[state])
                 }
-                index -= lengths[month]
+                index -= sample.lengths[month]
             }
         }
-        let count = "\(sample.elapsed) / 365"
-        return ("2026", chinese ? "已过 \(count) 天" : count + " days elapsed")
+        let count = "\(sample.elapsed) / \(sample.days)"
+        return (String(usage.year), chinese ? "已过 \(count) 天" : count + " days elapsed")
     }
 
     private func drawCalendar(_ g: CGContext) {
@@ -249,11 +260,11 @@ final class WidgetView: NSView {
         let future = rgb(dark ? 0x494949 : 0xe3e7ec)
         let active = rgb(dark ? 0xacd9ff : 0x0285ff)
         func tile(_ index: Int) -> CGRect {
-            let n = index + 3 // Thursday, Jan 1 in a Monday-first calendar.
-            return CGRect(x: CGFloat(16 + n / 7 * 5), y: CGFloat(103 + n % 7 * 5), width: 4, height: 4)
+            let n = index + sample.firstDay
+            return CGRect(x: sample.gridX + CGFloat(n / 7 * 5), y: CGFloat(103 + n % 7 * 5), width: 4, height: 4)
         }
         let pulse = motion && age >= 0 && age < 0.95 && sample.elapsed > 0
-        for day in 0..<365 {
+        for day in 0..<sample.days {
             let color = day < sample.elapsed ? past : day == sample.elapsed ? ink : future
             let fill = pulse && day == sample.elapsed - 1 ? active : color
             g.setFillColor(fill.cgColor)
@@ -261,7 +272,7 @@ final class WidgetView: NSView {
             g.fillPath()
         }
         g.setLineWidth(1)
-        for day in [sample.elapsed, hover ?? -1] where (0..<365).contains(day) {
+        for day in [sample.elapsed, hover ?? -1] where (0..<sample.days).contains(day) {
             g.setStrokeColor(bg.cgColor)
             g.stroke(tile(day).insetBy(dx: -0.5, dy: -0.5))
             g.setStrokeColor(ink.cgColor)

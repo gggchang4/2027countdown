@@ -3,7 +3,7 @@ import AppKit
 @MainActor
 final class WidgetHost: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let widget = WidgetView(frame: NSRect(x: 0, y: 0, width: 512, height: 210))
-    private let panel = DesktopPanel(size: NSSize(width: 512, height: 210), title: "2027 Countdown")
+    private let panel = DesktopPanel(size: NSSize(width: 512, height: 210), title: "New Year Countdown")
     private let settings = UserDefaults.standard
     private var statusItem: NSStatusItem?
     private var timer: Timer?
@@ -34,10 +34,7 @@ final class WidgetHost: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let image = NSImage(systemSymbolName: "clock", accessibilityDescription: panel.title) {
             image.isTemplate = true
             item.button?.image = image
-        } else {
-            item.button?.title = "27"
         }
-        item.button?.toolTip = panel.title
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
@@ -74,16 +71,18 @@ final class WidgetHost: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func refresh() {
         let now = Date()
         widget.now = now
+        panel.updateYear(widget.usage.targetYear, item: statusItem)
         widget.advance(at: ProcessInfo.processInfo.systemUptime)
         if lastHeight != widget.logicalHeight { layout() }
         widget.needsDisplay = true
-        let animate = widget.transitioning ||
-            (widget.motion && YearUsage(now: now).msSinceTarget < NewYearShow.duration)
+        let animate = widget.transitioning || widget.motion
         let interval: TimeInterval = widget.transitioning ? 1.0 / 60 : animate ? 1.0 / 25 : 1
-        if timer?.timeInterval == interval { return }
+        if timer?.timeInterval == interval {
+            if !animate { timer?.fireDate = widget.usage.nextTick(after: now) }
+            return
+        }
         timer?.invalidate()
-        let first = animate ? now.addingTimeInterval(interval) :
-            Date(timeIntervalSince1970: floor(now.timeIntervalSince1970) + 1.005)
+        let first = animate ? now.addingTimeInterval(interval) : widget.usage.nextTick(after: now)
         let next = Timer(timeInterval: interval, target: self, selector: #selector(timerFired(_:)),
                          userInfo: nil, repeats: true)
         next.fireDate = first

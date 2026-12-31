@@ -40,6 +40,17 @@ func calendarChecks() {
     let fall = ISO8601DateFormatter().date(from: "2026-11-02T04:50:00Z")!
     check(Readout(fall, zone: ny).elapsed == 304, "Long day count")
     check(Readout(zero, zone: utc).elapsed == 365, "All days lit")
+    let next = Readout(zero.addingTimeInterval(3.2), zone: utc)
+    check(next.usage.targetYear == 2028 && next.days == 365 && next.elapsed == 0 && next.firstDay == 4,
+          "The new calendar starts on Friday")
+    let leapDay = ISO8601DateFormatter().date(from: "2028-02-29T12:00:00Z")!
+    let leap = Readout(leapDay, zone: utc)
+    check(leap.elapsed == 59 && leap.days == 366 && leap.lengths[1] == 29 && leap.firstDay == 5,
+          "February 29 belongs to the leap year grid")
+    let following = ISO8601DateFormatter().date(from: "2029-01-01T00:00:00Z")!
+    check(Readout(following, zone: utc).elapsed == 366 &&
+          Readout(following.addingTimeInterval(4), zone: utc).usage.targetYear == 2030,
+          "All leap year cells light up before the next countdown")
     let last = Readout(zero.addingTimeInterval(-0.5), zone: utc)
     check(last.clock(chinese: false) == "00:00:01" && last.percent == "<0.01%", "Last moment")
     check(last.elapsed == 364, "One cell remains")
@@ -120,6 +131,18 @@ func previewChecks(_ output: URL) throws {
     view.motion = false
     advance(0.680)
     check(view.pose.0 == .watching, "Reduced motion skips the hop")
+    advance(3.199)
+    view.hover = 364
+    check(view.usage.targetYear == 2027 && view.usage.msLeft == 0, "Hold the final greeting frame")
+    advance(3.2)
+    check(view.usage.targetYear == 2028 && view.hover == nil && view.usage.msLeft > 0, "Refresh within the same second")
+    check(view.day(at: NSPoint(x: 114, y: 140)) == 0 && view.day(at: NSPoint(x: 114, y: 135)) == nil,
+          "Hit test the new year's first tile")
+    _ = try snapshot("macos-rollover")
+    let sunday = ISO8601DateFormatter().date(from: "2040-01-02T00:00:00Z")!
+    view.update(now: sunday, time: time + 10)
+    check(view.day(at: NSPoint(x: 112, y: 150)) == 0 && view.day(at: NSPoint(x: 377, y: 120)) == 365,
+          "Leap years starting on Sunday use 54 columns")
     view.toggle()
     check(view.logicalSize == WidgetView.small, "Instant collapse")
 }

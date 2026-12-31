@@ -18,9 +18,22 @@ func calendarChecks() {
     check(at(-0.5).timeText == "00d 00:00:01", "Last second")
     check(at(0).timeText == "00d 00:00:00", "Midnight")
     check(at(1).msSinceTarget == 1000 && at(1).annualLeft == 0 && at(1).dailyLeft == 0, "Year complete")
+    let rollover = Double(NewYearShow.duration) / 1_000
+    check(at(rollover - 0.001).targetYear == 2027 && at(rollover - 0.001).msLeft == 0, "Hold the last greeting frame")
+    check(at(3).nextTick(after: zero.addingTimeInterval(3)) == zero.addingTimeInterval(rollover), "Static rollover tick")
+    let resumed = at(rollover)
+    check(resumed.year == 2027 && resumed.targetYear == 2028 && resumed.msLeft == 31_536_000_000 - NewYearShow.duration,
+          "Next countdown uses the original January 1 boundary")
+    check(resumed.annualLeft < 1 && resumed.annualLeft > 0.9999 && resumed.monthName == "January" &&
+          resumed.dayLabel == "Jan 1" && resumed.nextMonth == "Feb 1" && resumed.nextDay == "Jan 2",
+          "New year, month and day reset together")
+    check(at(31_536_001).targetYear == 2028 && at(31_536_001).msSinceTarget == 1_000, "Greeting repeats annually")
+    check(at(31_536_004).targetYear == 2029 && at(31_536_004).msLeft == 366 * 86_400_000 - 4_000, "Leap year")
     check(YearUsage.percent(0.006438) == "0.64%" && YearUsage.percent(0.000001) == "<0.01%", "Percent label")
     let india = YearUsage(now: zero.addingTimeInterval(-19800), timeZone: TimeZone(identifier: "Asia/Kolkata")!)
     check(india.msLeft == 0 && india.zone == "UTC+05:30", "Local rollover")
+    let after = YearUsage(now: zero.addingTimeInterval(-19_796), timeZone: TimeZone(identifier: "Asia/Kolkata")!)
+    check(after.targetYear == 2028 && after.msLeft == 31_535_996_000, "Local rollover before UTC midnight")
     let ny = TimeZone(identifier: "America/New_York")!
     let summer = YearUsage(now: zero.addingTimeInterval(-15768000), timeZone: ny)
     check(summer.zone == "UTC-05:00" && summer.msLeft == 15786000000, "Target time zone offset")
@@ -87,8 +100,11 @@ func previewChecks(_ output: URL) throws {
     view.now = midnight.addingTimeInterval(2.1)
     let sparks = try snapshot()
     view.now = midnight.addingTimeInterval(Double(NewYearShow.duration) / 1_000)
-    let end = try snapshot()
+    let end = try snapshot("macos-rollover")
     check(peak != end && sparks != end, "Fireworks continue after the jump and settle")
+    check(view.usage.targetYear == 2028 && (view.mascotTime + 10_000) % 26_000 == 0, "Centered walk resumes")
+    view.now = midnight.addingTimeInterval(31_536_000 - 10)
+    check(view.mascotTime == -10_000, "Walk reaches the next inspection pose")
 }
 
 @main

@@ -12,13 +12,6 @@ static class Bubble
     static readonly string[] Months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".Split(' ');
     static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
-    public static int Elapsed(Usage usage)
-    {
-        // Civil days, not blocks of 86,400 seconds. January 1, 2026 is a Thursday.
-        return usage.Year < 2026 ? 0 : usage.Year > 2026 ? 365 :
-            new DateTime(2026, usage.Month, usage.Day).DayOfYear - 1;
-    }
-
     public static string Clock(Usage usage, bool zh)
     {
         var r = new Remaining(usage.MsLeft);
@@ -47,11 +40,25 @@ static class Bubble
         return x >= Left - 6 && x < Left + Width(p) && y >= 1 && y < 67 + p*104;
     }
 
-    public static int DayAt(float x, float y)
+    // A leap year starting on Sunday needs the Monday in a 54th column.
+    // Center that wider grid without scaling the tiles or the bubble.
+    static int GridStart(Usage usage)
     {
-        if (x < GridX || y < GridY || x >= GridX + 265 || y >= GridY + 35) return -1;
-        int day = (int)((x-GridX)/5)*7 + (int)((y-GridY)/5) - 3;
-        return day >= 0 && day < 365 ? day : -1;
+        return usage.FirstWeekday + usage.DaysInYear > 53*7 ? GridX - 2 : GridX;
+    }
+
+    static Point Cell(Usage usage, int day)
+    {
+        int index = usage.FirstWeekday + day;
+        return new Point(GridStart(usage) + index/7*5, GridY + index%7*5);
+    }
+
+    public static int DayAt(Usage usage, float x, float y)
+    {
+        int start = GridStart(usage);
+        if (x < start || y < GridY || x >= start + 270 || y >= GridY + 35) return -1;
+        int day = (int)((x-start)/5)*7 + (int)((y-GridY)/5) - usage.FirstWeekday;
+        return day >= 0 && day < usage.DaysInYear ? day : -1;
     }
 
     static Color Rgb(int color) { return Color.FromArgb(unchecked((int)0xff000000) | color); }
@@ -126,7 +133,7 @@ static class Bubble
             using (var small = Typeface(13, zh, false))
             using (var big = Typeface(18, zh, true)) {
                 bool done = usage.MsLeft == 0;
-                string title = done ? "2027" : (zh ? "距离 2027" : "Until 2027");
+                string title = (done ? "" : zh ? "距离 " : "Until ") + usage.TargetYear.ToString(Invariant);
                 string left = zh ? "剩余 " + Percent(usage) : Percent(usage) + " left";
                 Label(g, title, Left+15, 20, small, sub);
                 if (done) NewYearShow.Star(g, Rgb(dark ? 0x75c5ff : 0x1888ed), Left+53, 20, false);
@@ -159,15 +166,17 @@ static class Bubble
     static void Calendar(Graphics g, Usage usage, bool dark, bool zh, Color fg, Color sub, Color bg,
                          int hover, long pulse, float visibility)
     {
-        int count = Elapsed(usage);
+        int count = usage.DaysElapsed;
         g.TranslateTransform(0, -5*(1-visibility));
         int alpha = (int)Math.Round(visibility*255);
         using (var line = new Pen(Color.FromArgb((int)(21*visibility), dark ? Color.White : Color.Black)))
             g.DrawLine(line, GridX-1, 67, GridX+265, 67);
-        string title = "2026";
-        string status = zh ? "已过 " + count + " / 365 天" : count + " / 365 days elapsed";
-        if (hover >= 0 && hover < 365) {
-            var date = new DateTime(2026,1,1).AddDays(hover);
+        string title = usage.CalendarYear.ToString(Invariant);
+        string total = count + " / " + usage.DaysInYear;
+        string status = zh ? "已过 " + total + " 天" : total + " days elapsed";
+        bool hovering = hover >= 0 && hover < usage.DaysInYear;
+        if (hovering) {
+            var date = new DateTime(usage.CalendarYear,1,1).AddDays(hover);
             title = zh ? date.Month + "月" + date.Day + "日" : Months[date.Month-1] + " " + date.Day;
             status = hover < count ? (zh ? "已过" : "Past") : hover == count ? (zh ? "今天" : "Today") : (zh ? "未来" : "Ahead");
         }
@@ -184,27 +193,26 @@ static class Bubble
         using (var future = new SolidBrush(Color.FromArgb(alpha, Rgb(dark ? 0x494949 : 0xe3e7ec))))
         using (var today = new SolidBrush(Color.FromArgb(alpha, fg)))
         using (var tile = Round(0,0,4,4,1.1f)) {
-            for (int day=0; day<365; day++) {
-                int x = GridX + (day+3)/7*5, y = GridY + (day+3)%7*5;
-                g.TranslateTransform(x, y);
+            for (int day=0; day<usage.DaysInYear; day++) {
+                Point tileOrigin = Cell(usage, day);
+                g.TranslateTransform(tileOrigin.X, tileOrigin.Y);
                 g.FillPath(day < count ? past : day == count ? today : future, tile);
-                g.TranslateTransform(-x, -y);
+                g.TranslateTransform(-tileOrigin.X, -tileOrigin.Y);
             }
         }
-        if (count < 365) Highlight(g, count, Color.FromArgb(alpha, fg), bg);
-        if (hover >= 0) Highlight(g, hover, Color.FromArgb(alpha, fg), bg);
+        if (count < usage.DaysInYear) Highlight(g, Cell(usage, count), Color.FromArgb(alpha, fg), bg);
+        if (hovering) Highlight(g, Cell(usage, hover), Color.FromArgb(alpha, fg), bg);
         if (pulse >= 0 && pulse < 950 && count > 0) {
             float radius = 3 + 7 * pulse/950f;
-            float x = GridX + (count+2)/7*5+2, y = GridY + (count+2)%7*5+2;
+            Point last = Cell(usage, count - 1);
             using (var pen = new Pen(Color.FromArgb((int)(alpha*(1 - pulse/950f)), Rgb(dark ? 0xacd9ff : 0x0285ff))))
-                g.DrawEllipse(pen, x-radius, y-radius, 2*radius, 2*radius);
+                g.DrawEllipse(pen, last.X+2-radius, last.Y+2-radius, 2*radius, 2*radius);
         }
     }
 
-    static void Highlight(Graphics g, int index, Color ink, Color bg)
+    static void Highlight(Graphics g, Point cell, Color ink, Color bg)
     {
-        int x = GridX + (index+3)/7*5, y = GridY + (index+3)%7*5;
-        using (var border = Round(x-1.3f,y-1.3f,6.6f,6.6f,2.3f))
+        using (var border = Round(cell.X-1.3f,cell.Y-1.3f,6.6f,6.6f,2.3f))
         using (var gap = new Pen(bg, 2))
         using (var line = new Pen(ink, 1)) {
             g.DrawPath(gap, border);
