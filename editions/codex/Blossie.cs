@@ -11,6 +11,9 @@ sealed class Blossie : IDisposable
     public enum Clip { Intro, Idle, Watching, Open, Close, Hop }
     static readonly int[] Counts = { 95, 185, 185, 10, 8, 16 };
     const int Tile = 192, Columns = 10;
+    // Match Clawd's takeoff, peak and landing without resampling the artwork.
+    const int HopDelay = 330;
+    static int FrameMs(Clip track) { return track == Clip.Hop ? 50 : 40; }
 
     public struct Pose
     {
@@ -20,7 +23,7 @@ sealed class Blossie : IDisposable
         public Pose(Clip track, long ms, Clip? next = null)
         {
             Track = track;
-            Index = (int)(Math.Max(0, ms) / 40 % Counts[(int)track]);
+            Index = (int)(Math.Max(0, ms) / FrameMs(track) % Counts[(int)track]);
             Next = next;
         }
     }
@@ -62,7 +65,7 @@ sealed class Blossie : IDisposable
         atlas = null;
     }
 
-    public static int Duration(Clip track) { return 40 * Counts[(int)track]; }
+    public static int Duration(Clip track) { return FrameMs(track) * Counts[(int)track]; }
 
     public static Pose At(bool expanded, bool motion, long introAge, long toggleAge, long newYearAge,
                           float initial = -1)
@@ -72,7 +75,13 @@ sealed class Blossie : IDisposable
         // The first frame of each turn is identical to its starting loop's
         // neutral pose. A paused widget need not decode a 185-frame sheet.
         if (!motion) return new Pose(expanded ? Clip.Close : Clip.Open, 0);
-        if (newYearAge >= 0 && newYearAge < Duration(Clip.Hop)) return new Pose(Clip.Hop, newYearAge);
+        if (newYearAge >= 0) {
+            long sinceLanding = newYearAge - HopDelay - Duration(Clip.Hop);
+            if (sinceLanding < 0) return new Pose(Clip.Hop, newYearAge - HopDelay, loop);
+            // Midnight interrupts an earlier intro. A later replay still starts
+            // at frame zero, and delayed ticks sample the loop at its true age.
+            if (introAge > sinceLanding) introAge = Duration(Clip.Intro) + sinceLanding;
+        }
         if (introAge < Duration(Clip.Intro)) return new Pose(Clip.Intro, introAge, loop);
         if (toggleAge < Duration(turn)) {
             if (initial < 0 || initial == (expanded ? 0 : 1)) return new Pose(turn, toggleAge, loop);
@@ -87,10 +96,9 @@ sealed class Blossie : IDisposable
                 double distance = Math.Abs(sample - angle);
                 if (distance < best) { nearest = i; best = distance; }
             }
-            return new Pose(turn, 40 * nearest, loop);
+            return new Pose(turn, FrameMs(turn) * nearest, loop);
         }
         long loopAge = Math.Min(introAge - Duration(Clip.Intro), toggleAge - Duration(turn));
-        if (newYearAge >= 0) loopAge = Math.Min(loopAge, newYearAge - Duration(Clip.Hop));
         return new Pose(loop, loopAge);
     }
 
@@ -154,9 +162,9 @@ sealed class Blossie : IDisposable
             if (pose.Next.HasValue && pose.Index >= Counts[(int)Clip.Intro] - 16) Prefetch(pose.Next.Value);
             return atlas;
         }
-        if (pose.Track == Clip.Open || pose.Track == Clip.Close) {
+        if (pose.Track == Clip.Open || pose.Track == Clip.Close || pose.Track == Clip.Hop) {
             if (pose.Next.HasValue) Ready(pose.Next.Value);
-        } else if (pose.Track != Clip.Hop) {
+        } else {
             if (Ready(pose.Track)) return atlas;
             // Frame zero of each loop is also the endpoint of the matching
             // turn. Hold it on slow machines until the complete sheet is ready.

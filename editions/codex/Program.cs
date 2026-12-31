@@ -6,7 +6,7 @@ using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("2027 Countdown - Codex Edition")]
 [assembly: System.Reflection.AssemblyProduct("2027 Countdown")]
-[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
 
 static class Program
 {
@@ -14,8 +14,10 @@ static class Program
                            bool expanded, bool dark, bool zh, Blossie.Clip clip, int time)
     {
         var sample = new Usage(ms, TimeZoneInfo.Utc);
-        using (var background = Bubble.Background(sample, 2, expanded ? 1 : 0, dark, zh, -1, -1))
-        using (var frame = Bubble.Frame(background, animator, new Blossie.Pose(clip, time), 2)) {
+        long age = sample.MsLeft == 0 ? sample.MsSinceTarget : -1;
+        var pose = age < 0 ? new Blossie.Pose(clip, time) : Blossie.At(expanded, true, 9000, 9000, age);
+        using (var background = Bubble.Background(sample, 2, expanded ? 1 : 0, dark, zh, -1, age))
+        using (var frame = Bubble.Frame(background, animator, pose, 2, age, dark)) {
             if (frame.GetPixel(100,100).A == 0 || frame.GetPixel(300,100).A == 0 ||
                 frame.GetPixel(0,0).A != 0 || frame.Width != (expanded ? 820 : 656))
                 throw new InvalidDataException("Invalid rendered frame for " + clip + " " + frame.Width + " " +
@@ -42,7 +44,7 @@ static class Program
                     CheckFrame(dot, dir, "windows-expanded", oct, true, true, false, Blossie.Clip.Watching, 2200);
                     CheckFrame(dot, dir, "windows-light", oct, true, false, true, Blossie.Clip.Watching, 800);
                     CheckFrame(dot, dir, null, oct, false, true, false, Blossie.Clip.Close, 80);
-                    CheckFrame(dot, dir, "windows-midnight", 1798761600220L, true, true, false, Blossie.Clip.Hop, 220);
+                    CheckFrame(dot, dir, "windows-midnight", 1798761600680L, true, true, false, Blossie.Clip.Hop, 0);
                 }
                 return 0;
             } catch (Exception ex) {

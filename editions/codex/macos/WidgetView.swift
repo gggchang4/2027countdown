@@ -81,11 +81,15 @@ final class WidgetView: NSView {
         animation.play(.intro, at: ProcessInfo.processInfo.systemUptime)
     }
 
-    // The text is cached for one second, but the hop finishes in just 640 ms.
+    // Read the date on every frame, independently of the cached one-second text.
+    private var celebrationMS: Int64 {
+        guard motion, sample.elapsed == 365, age >= 0 else { return -1 }
+        // Date can represent 680 ms as 679.99995 ms. Round only after arrival.
+        return Int64((age * 1_000).rounded())
+    }
+
     var pose: (DotClip, Int) {
-        if motion && sample.elapsed == 365 && age >= 0 && age < 0.64 {
-            return (.hop, Int(age * 25))
-        }
+        if let frame = NewYearShow.hopFrame(celebrationMS) { return (.hop, frame) }
         return animation.pose(at: uptime, animated: motion)
     }
 
@@ -96,8 +100,15 @@ final class WidgetView: NSView {
         now = date
         let second = Int64(floor(date.timeIntervalSince1970))
         if force || sampledSecond != second {
+            let first = sampledSecond == nil
+            let beforeMidnight = sample.usage.msLeft > 0
             sampledSecond = second
             sample = Readout(date)
+            if sample.elapsed == 365 && (beforeMidnight || (first && sample.usage.msSinceTarget < NewYearShow.duration)) {
+                // Cancel an intro interrupted by midnight. Resume the appropriate
+                // loop at its neutral frame on landing, without replaying the intro.
+                animation.play(nil, at: time + max(0, Double(NewYearShow.landing) / 1_000 - age))
+            }
             needsDisplay = true
         } else if previous != animation.level || (expanded && age >= 0 && age < 1) {
             needsDisplay = true
@@ -120,9 +131,9 @@ final class WidgetView: NSView {
 
     @discardableResult
     private func label(_ g: CGContext, _ text: String, _ x: CGFloat, _ baseline: CGFloat,
-                       _ size: CGFloat, _ color: NSColor, medium: Bool = false,
+                       _ size: CGFloat, _ color: NSColor, weight: NSFont.Weight = .regular,
                        align: NSTextAlignment = .left) -> CGFloat {
-        let font = NSFont.monospacedDigitSystemFont(ofSize: size, weight: medium ? .medium : .regular)
+        let font = NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
         let attributed = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])
         let line = CTLineCreateWithAttributedString(attributed as CFAttributedString)
         let span = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
@@ -140,6 +151,7 @@ final class WidgetView: NSView {
         defer { g.restoreGState(); g.textMatrix = oldMatrix }
         g.clear(dirtyRect)
         g.scaleBy(x: zoom, y: zoom)
+        NewYearShow.draw(g, ms: celebrationMS, dark: dark, pixel: false)
         let (clip, index) = pose
         if let image = atlas.cell(clip, frame: index) {
             g.saveGState()
@@ -173,9 +185,15 @@ final class WidgetView: NSView {
 
     private func drawHeader(_ g: CGContext) {
         let done = sample.usage.msLeft == 0
-        let title = chinese ? (done ? "新年快乐！" : "距离 2027") : (done ? "Happy 2027!" : "Until 2027")
-        label(g, title, 15, 24, 13, muted)
-        label(g, sample.clock(chinese: chinese), 15, 51, 18, ink, medium: true)
+        if done {
+            let blue = rgb(dark ? 0x65b5ff : 0x1674d9)
+            label(g, "2027", 15, 24, 13, blue, weight: .semibold)
+            NewYearShow.star(g, at: CGPoint(x: 57, y: 19.5), radius: 6, color: blue, pixel: false)
+            label(g, chinese ? "新年快乐！" : NewYearShow.greeting, 15, 51, 18, ink, weight: .semibold)
+        } else {
+            label(g, chinese ? "距离 2027" : "Until 2027", 15, 24, 13, muted)
+            label(g, sample.clock(chinese: chinese), 15, 51, 18, ink, weight: .medium)
+        }
         let fraction = chinese ? "剩余 " + sample.percent : sample.percent + " left"
         let left = label(g, fraction, width - 14, 24, 13, ink, align: .right)
         let center = CGPoint(x: left - 13, y: 19.5)
@@ -225,7 +243,7 @@ final class WidgetView: NSView {
         g.setFillColor((dark ? NSColor.white : ink).withAlphaComponent(0.08).cgColor)
         g.fill(CGRect(x: 15, y: 66, width: 266, height: 1))
         let info = caption()
-        label(g, info.0, 16, 90, 12, ink, medium: true)
+        label(g, info.0, 16, 90, 12, ink, weight: .medium)
         label(g, info.1, 280, 90, 12, muted, align: .right)
         let past = rgb(dark ? 0x65b5ff : 0x339cff)
         let future = rgb(dark ? 0x494949 : 0xe3e7ec)

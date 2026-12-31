@@ -111,13 +111,17 @@ static partial class Face
         TerminalText.Line(g,accent,"Countdown",34,46,14);
         TerminalText.Line(g,soft,"2027",34+10*TerminalText.Cell(14),46,14);
 
-        // Leave room for the descenders in "Happy" above the highest jump frame.
-        Centered(g,strong,t.Arrived?"Happy 2027!":"Welcome back!",83,(t.Arrived?65:69)+extra/2,14,true);
-        string time=t.Arrived?"2026 complete":String.Format(CultureInfo.InvariantCulture,
-            "{0:00}d {1:00}:{2:00}:{3:00}",t.Days,t.Hours,t.Minutes,t.Seconds);
-        // Use tabular figures; the centring is independent of which digit is ticking.
-        if(t.Arrived) Centered(g,soft,time,83,146+extra/2,13);
-        else TerminalText.Line(g,ink,time,83-time.Length*TerminalText.Cell(14)/2,146+extra/2,14);
+        if(t.Arrived) {
+            Centered(g,strong,NewYearShow.Greeting,83,65+extra/2,13,true);
+            Centered(g,accent,"2027",83,146+extra/2,15,true);
+            NewYearShow.Star(g,accent,53,141+extra/2,true);
+            NewYearShow.Star(g,accent,113,141+extra/2,true);
+        } else {
+            Centered(g,strong,"Welcome back!",83,69+extra/2,14,true);
+            string time=String.Format(CultureInfo.InvariantCulture,
+                "{0:00}d {1:00}:{2:00}:{3:00}",t.Days,t.Hours,t.Minutes,t.Seconds);
+            TerminalText.Line(g,ink,time,83-time.Length*TerminalText.Cell(14)/2,146+extra/2,14);
+        }
 
         using(var pen=new Pen(rule)) {
             g.DrawLine(pen,9,173+extra,ShellWidth-9,173+extra);
@@ -149,7 +153,7 @@ static partial class Face
             TerminalText.Line(g,ink,"Target   Jan 1, 2027 00:00 ("+zone+")",ColumnX,124,13);
             TerminalText.Line(g,soft,"Clock    "+clockState,ColumnX,145,13);
         } else {
-            UsageRow(g,103,t.Arrived?"Year 2026":"Current year (2026)",t.Arrived?0:1-u.Annual,
+            UsageRow(g,103,t.Arrived?"2026 complete":"Current year (2026)",t.Arrived?0:1-u.Annual,
                 (t.Arrived?"Ended":"Resets")+" Jan 1, 2027 at 00:00 ("+zone+")",strong,soft,violet,dark);
         }
         if(expanded && !showStatus) {

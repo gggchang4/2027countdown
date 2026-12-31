@@ -94,14 +94,32 @@ func previewChecks(_ output: URL) throws {
     view.chinese = true
     let light = try snapshot("macos-light")
     check(light != expanded, "Language and light mode")
-    view.update(now: Date(timeIntervalSince1970: 1798761600.22), time: time + 5)
-    check(view.pose.0 == .hop && view.pose.1 == 5, "Midnight hop")
+    let midnight = Date(timeIntervalSince1970: 1798761600)
+    func advance(_ seconds: TimeInterval) {
+        view.update(now: midnight.addingTimeInterval(seconds), time: time + 5 + seconds)
+    }
+    check(NewYearShow.hopFrame(-1) == nil && NewYearShow.hopFrame(1_130) == nil &&
+          NewYearShow.hopFrame(1_129) == 15, "Hop interval")
+    advance(-0.001)
+    check(view.pose.0 != .hop, "No early celebration")
+    advance(0.22)
+    check(view.pose.0 == .hop && view.pose.1 == 0, "Neutral anticipation")
+    advance(0.680)
+    check(view.pose.0 == .hop && view.pose.1 == 7, "Jump at the shared peak")
     _ = try snapshot("macos-midnight")
-    view.update(now: Date(timeIntervalSince1970: 1798761600.54), time: time + 5.32)
-    check(view.pose.0 == .hop && view.pose.1 == 13, "Hop advances between clock ticks")
-    view.update(now: Date(timeIntervalSince1970: 1798761600.75), time: time + 5.53)
+    advance(1.12)
+    check(view.pose.0 == .hop && view.pose.1 == 15, "Hop crosses the second clock tick")
+    advance(1.14)
     check(view.pose.0 == .watching, "Return to the calendar after the hop")
+    let justOpened = WidgetView(frame: rect)
+    let start = ProcessInfo.processInfo.systemUptime
+    justOpened.update(now: midnight.addingTimeInterval(0.84), time: start)
+    check(justOpened.pose.0 == .hop && justOpened.pose.1 == 10, "Join the celebration in progress")
+    justOpened.update(now: midnight.addingTimeInterval(1.34), time: start + 0.5)
+    check(justOpened.pose.0 == .idle, "Do not resume an interrupted intro")
     view.motion = false
+    advance(0.680)
+    check(view.pose.0 == .watching, "Reduced motion skips the hop")
     view.toggle()
     check(view.logicalSize == WidgetView.small, "Instant collapse")
 }

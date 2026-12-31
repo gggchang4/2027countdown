@@ -77,7 +77,8 @@ final class WidgetHost: NSObject, NSApplicationDelegate, NSMenuDelegate {
         widget.advance(at: ProcessInfo.processInfo.systemUptime)
         if lastHeight != widget.logicalHeight { layout() }
         widget.needsDisplay = true
-        let animate = widget.transitioning || (widget.motion && YearUsage(now: now).msSinceTarget < 1750)
+        let animate = widget.transitioning ||
+            (widget.motion && YearUsage(now: now).msSinceTarget < NewYearShow.duration)
         let interval: TimeInterval = widget.transitioning ? 1.0 / 60 : animate ? 1.0 / 25 : 1
         if timer?.timeInterval == interval { return }
         timer?.invalidate()

@@ -156,17 +156,31 @@ static class WidgetTest
             Check(Differs(first, moving, Actor) && !Differs(first, moving, Clock), "Walking animation");
             Check(!Differs(still, next, Actor) && Differs(still, next, Clock), "Reduced motion stopped time");
         }
+        // Fireworks start beside the mascot at zero. Only compare the actual
+        // central sprite for continuity across that boundary.
+        var portrait = new Rectangle(58, 75, 50, 54);
         foreach (long boundary in new long[] { 10000, 0 }) {
             using (var before = Snapshot(boundary + 1, elapsed: 0))
             using (var after = Snapshot(boundary, elapsed: 0))
-                Check(!Differs(before, after, Actor), "Pose discontinuity at " + boundary);
+                Check(!Differs(before, after, boundary == 0 ? portrait : Actor), "Pose discontinuity at " + boundary);
         }
         using (var scene = new Face.Scene(At(0), 1, true, false, false))
         using (var first = scene.Render(0))
         using (var jump = scene.Render(680))
+        using (var trail = scene.Render(2200))
+        using (var late = Snapshot(-2200, elapsed: 0))
+        using (var quiet = scene.Render(-1))
         using (var end = scene.Render(4000)) {
-            Check(Differs(first, jump, Actor) && !Differs(first, end, Actor),
+            var side = new Rectangle(18, 75, 38, 55);
+            Check(Differs(first, jump, portrait) && !Differs(first, end, portrait),
                   "Midnight jump must play once and settle");
+            Check(Differs(trail, end, side) && !Differs(trail, late, side) && !Differs(quiet, end, side),
+                  "Fireworks follow midnight after a refresh and respect the motion preference");
+            Check(!scene.SameMotionFrame(2200, 2240) && !scene.SameMotionFrame(3199, 3200) &&
+                  scene.HasMotion(3199) && !scene.HasMotion(3200) && scene.SameMotionFrame(3200, 4200),
+                  "Refresh the last spark and clear it before stopping the timer");
+            Check(!Differs(quiet, end, new Rectangle(18, 51, 128, 18)) && !Differs(quiet, end, Clock),
+                  "Greeting remains after the last frame");
         }
     }
 

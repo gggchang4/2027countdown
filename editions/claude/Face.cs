@@ -183,11 +183,13 @@ static partial class Face
             return Math.Min(phase, 10 - phase);
         }
 
-        public bool HasMotion(long ms) { return !Arrived || ms - targetFrameMs < 1750; }
+        public bool HasMotion(long ms) { return !Arrived || ms - targetFrameMs < NewYearShow.Duration; }
 
         public bool SameMotionFrame(long previous, long now)
         {
             if (previous < 0 || now < 0) return previous == now;
+            if (Arrived && NewYearShow.Frame(previous-targetFrameMs) != NewYearShow.Frame(now-targetFrameMs))
+                return false;
             if (Clawd.Frame(previous - targetFrameMs, true) != Clawd.Frame(now - targetFrameMs, true)) return false;
             return Arrived || (previous / 40 == now / 40 && previous / 500 == now / 500);
         }
@@ -209,7 +211,15 @@ static partial class Face
                 if (usagePanel != null) DrawPanels(g, tab, hidden);
                 g.TranslateTransform(0, -hidden/2);
                 Configure(g);
-                Clawd.Paint(g, Clawd.Frame(elapsedMs - targetFrameMs, elapsedMs >= 0), dark, extra / 2);
+                long age = elapsedMs - targetFrameMs;
+                if (Arrived && elapsedMs >= 0 && NewYearShow.Frame(age) >= 0) {
+                    var portrait = g.Save();
+                    g.TranslateTransform(0, extra / 2);
+                    NewYearShow.Draw(g, age, true, dark);
+                    g.Restore(portrait);
+                }
+                // The clock and greeting must have switched before the jump can start.
+                Clawd.Paint(g, Clawd.Frame(Arrived ? age : Math.Min(-1L, age), elapsedMs >= 0), dark, extra / 2);
                 g.TranslateTransform(0, hidden/2, MatrixOrder.Append);
                 if (hover >= ShellAction.Status && hover <= ShellAction.Usage) {
                     brush.Color = Color.FromArgb((int)((dark ? 44 : 32)*hoverOpacity), Rgb(dark ? 0xb1b9f9 : 0x5059aa));

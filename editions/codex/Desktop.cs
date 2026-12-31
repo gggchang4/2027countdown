@@ -35,6 +35,7 @@ public static class Desktop
         long introAt, changedAt = -1000000, midnightAt = -1000000;
         long targetAt;
         Blossie.Pose lastPose;
+        int lastBurst = -1;
         Bitmap background;
         Usage sample;
         float scale, progress, initial;
@@ -107,12 +108,14 @@ public static class Desktop
             long ms = elapsed.ElapsedMilliseconds;
             long toggleAge = ms - changedAt;
             float p = motion ? Bubble.Progress(expanded, initial, toggleAge) : expanded ? 1 : 0;
-            long pulse = !motion || !expanded ? -1 : ms - midnightAt;
+            long celebration = !motion || sample.MsLeft > 0 ? -1 : ms - targetAt;
+            int burst = NewYearShow.Frame(celebration);
+            long pulse = !motion || !expanded ? -1 : sample.MsLeft == 0 ? celebration : ms - midnightAt;
             bool changed = progress != p || (pulse >= 0 && pulse <= 1100);
-            var pose = Blossie.At(expanded, motion, ms-introAt, toggleAge, ms-targetAt, initial);
+            var pose = Blossie.At(expanded, motion, ms-introAt, toggleAge, celebration, initial);
             // Sample the opening animation each tick, independent of the
             // 25 fps mascot. At rest only publish genuinely new frames.
-            if (!refresh && !changed && background != null &&
+            if (!refresh && !changed && background != null && burst == lastBurst &&
                 pose.Track == lastPose.Track && pose.Index == lastPose.Index) return;
             progress = p;
             if (refresh || changed || background == null) {
@@ -130,8 +133,9 @@ public static class Desktop
                 KeepOnScreen(screen);
             }
             try {
-                using (var frame = Bubble.Frame(background, mascot, pose, scale)) Paint(frame);
+                using (var frame = Bubble.Frame(background, mascot, pose, scale, celebration, dark)) Paint(frame);
                 lastPose = pose;
+                lastBurst = burst;
                 if (refresh || changed) Place();
             } catch (Win32Exception) {
                 animation.Stop();

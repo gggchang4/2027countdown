@@ -42,7 +42,7 @@ func previewChecks(_ output: URL) throws {
     check(view.hit(NSPoint(x: 250, y: 117)) == .details, "Usage bar")
     let sample = ISO8601DateFormatter().date(from: "2026-10-12T15:34:16Z")!
     view.now = sample
-    func snapshot(_ name: String) throws -> Data {
+    func snapshot(_ name: String? = nil) throws -> Data {
         let size = NSSize(width: 512, height: view.logicalHeight)
         window.setContentSize(size)
         view.setFrameSize(size)
@@ -53,8 +53,8 @@ func previewChecks(_ output: URL) throws {
         bitmap.size = size
         view.cacheDisplay(in: view.bounds, to: bitmap)
         let data = bitmap.representation(using: .png, properties: [:])!
-        check(data.count > 6000, "Empty render " + name)
-        try data.write(to: output.appendingPathComponent(name + ".png"))
+        check(data.count > 6000, "Empty render " + (name ?? "self-test"))
+        if let name = name { try data.write(to: output.appendingPathComponent(name + ".png")) }
         return data
     }
     let first = try snapshot("macos")
@@ -81,8 +81,14 @@ func previewChecks(_ output: URL) throws {
     view.dark = false
     _ = try snapshot("macos-light")
     view.dark = true
-    view.now = Date(timeIntervalSince1970: 1798761600.68)
-    _ = try snapshot("macos-midnight")
+    let midnight = Date(timeIntervalSince1970: 1798761600)
+    view.now = midnight.addingTimeInterval(0.680)
+    let peak = try snapshot("macos-midnight")
+    view.now = midnight.addingTimeInterval(2.1)
+    let sparks = try snapshot()
+    view.now = midnight.addingTimeInterval(Double(NewYearShow.duration) / 1_000)
+    let end = try snapshot()
+    check(peak != end && sparks != end, "Fireworks continue after the jump and settle")
 }
 
 @main

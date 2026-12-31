@@ -125,11 +125,13 @@ static class Bubble
             }
             using (var small = Typeface(13, zh, false))
             using (var big = Typeface(18, zh, true)) {
-                string title = usage.MsLeft == 0 ? (zh ? "新年快乐！" : "Happy 2027!") : (zh ? "距离 2027" : "Until 2027");
+                bool done = usage.MsLeft == 0;
+                string title = done ? "2027" : (zh ? "距离 2027" : "Until 2027");
                 string left = zh ? "剩余 " + Percent(usage) : Percent(usage) + " left";
                 Label(g, title, Left+15, 20, small, sub);
+                if (done) NewYearShow.Star(g, Rgb(dark ? 0x75c5ff : 0x1888ed), Left+53, 20, false);
                 Label(g, left, right, 20, small, fg, true);
-                Label(g, Clock(usage, zh), Left+15, 44, big, fg);
+                Label(g, done ? (zh ? "新年快乐！" : NewYearShow.Greeting) : Clock(usage, zh), Left+15, 44, big, fg);
                 float center;
                 using (var f = StringFormat.GenericTypographic)
                     center = right - g.MeasureString(left, small, 500, f).Width - 13;
@@ -210,10 +212,20 @@ static class Bubble
         }
     }
 
-    public static Bitmap Frame(Bitmap background, Blossie animator, Blossie.Pose pose, float scale)
+    public static Bitmap Frame(Bitmap background, Blossie animator, Blossie.Pose pose, float scale,
+                               long celebrationAge = -1, bool dark = true)
     {
         var frame = (Bitmap)background.Clone();
-        using (var g = Graphics.FromImage(frame)) animator.Draw(g, pose, scale);
+        using (var g = Graphics.FromImage(frame)) {
+            if (NewYearShow.Frame(celebrationAge) >= 0) {
+                var portrait = g.Save();
+                g.ScaleTransform(scale, scale);
+                g.TranslateTransform(Pad-14, Pad-14);
+                NewYearShow.Draw(g, celebrationAge, false, dark);
+                g.Restore(portrait);
+            }
+            animator.Draw(g, pose, scale);
+        }
         return frame;
     }
 }

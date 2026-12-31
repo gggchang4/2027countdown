@@ -211,11 +211,21 @@ class WidgetView: NSView {
         let u = YearUsage(now: now)
         let arrived = u.msLeft == 0
         drawShell(g)
-        text(g, arrived ? "Happy 2027!" : "Welcome back!", 83, (arrived ? 65 : 69) + extra / 2,
-             14, strong, bold: true, align: .center)
+        text(g, arrived ? NewYearShow.greeting : "Welcome back!", 83, (arrived ? 65 : 69) + extra / 2,
+             arrived ? 13 : 14, strong, bold: true, align: .center)
+        if arrived && motion {
+            NewYearShow.draw(g, ms: u.msSinceTarget, dark: dark, pixel: true, offset: extra / 2)
+        }
         atlas?.draw(g, delta: u.msSinceTarget - u.msLeft, motion: motion, dark: dark, offset: extra / 2)
-        text(g, arrived ? "2026 complete" : u.timeText, 83, 146 + extra / 2,
-             arrived ? 13 : 14, arrived ? soft : ink, align: .center)
+        if arrived {
+            text(g, "2027", 83, 146 + extra / 2, 15, accent, bold: true, align: .center)
+            for x: CGFloat in [53, 113] {
+                NewYearShow.star(g, at: CGPoint(x: x, y: 141 + extra / 2),
+                                 radius: 4, color: accent, pixel: true)
+            }
+        } else {
+            text(g, u.timeText, 83, 146 + extra / 2, 14, ink, align: .center)
+        }
         drawPanel(g, u, arrived)
         drawFooter(g, arrived)
     }
@@ -298,7 +308,7 @@ class WidgetView: NSView {
         g.clip(to: clip)
         g.translateBy(x: shift, y: 0)
         let prefix = arrived ? "Ended " : "Resets "
-        row(g, 103, arrived ? "Year 2026" : "Current year (2026)", arrived ? 0 : u.annualLeft,
+        row(g, 103, arrived ? "2026 complete" : "Current year (2026)", arrived ? 0 : u.annualLeft,
             prefix + "Jan 1, 2027 at 00:00 (\(u.zone))")
         if extra > 0 {
             row(g, 175, arrived ? "December 2026" : "Current month (\(u.monthName))", arrived ? 0 : u.monthlyLeft,

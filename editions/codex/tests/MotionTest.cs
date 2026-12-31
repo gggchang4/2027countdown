@@ -29,8 +29,34 @@ static class MotionTest
         }
     }
 
+    static void Midnight()
+    {
+        Check(Blossie.Duration(Blossie.Clip.Hop) == 800, "Hop length");
+        foreach (bool expanded in new[] { false, true }) {
+            var loop = expanded ? Blossie.Clip.Watching : Blossie.Clip.Idle;
+            Check(Blossie.At(expanded, true, 829, 9000, -1).Track == Blossie.Clip.Intro,
+                  "No celebration before midnight");
+            for (int ms = 0; ms < 1130; ms++) {
+                var pose = Blossie.At(expanded, true, 830 + ms, 9000, ms);
+                Check(pose.Track == Blossie.Clip.Hop && pose.Index == Math.Max(0, ms - 330) / 50 &&
+                      pose.Next == loop, "Midnight pose or prefetch target");
+            }
+            var paused = Blossie.At(expanded, false, 0, 9000, 630);
+            Check(paused.Track != Blossie.Clip.Hop && paused.Index == 0, "Reduced motion");
+            var landed = Blossie.At(expanded, true, 1960, 9000, 1130);
+            var late = Blossie.At(expanded, true, 500, 9000, 1370);
+            Check(landed.Track == loop && landed.Index == 0 && late.Track == loop && late.Index == 6,
+                  "Interrupted intro must yield to loop, even with a late start");
+            Check(Blossie.At(expanded, true, 40, 9000, 2000).Track == Blossie.Clip.Intro,
+                  "Intro replay after landing");
+            Check(Blossie.At(expanded, true, 9000, 50, 2100).Track ==
+                  (expanded ? Blossie.Clip.Open : Blossie.Clip.Close), "Turn after celebration");
+        }
+    }
+
     static void Main()
     {
+        Midnight();
         // Reverse while the gaze is still looking mostly forward or sideways.
         var closing = Blossie.At(false, true, 12000, 0, -1, .04f);
         var opening = Blossie.At(true, true, 12000, 0, -1, .96f);
@@ -45,6 +71,10 @@ static class MotionTest
             Render(dot, Blossie.At(false, true, 3520, 10000, -1));
             for (int i = 0; i < 15; i++)
                 Render(dot, Blossie.At(i % 2 == 0, true, 12000, 25, -1, .6f));
+            for (int ms = 330; ms < 1130; ms += 50) {
+                var hop = Blossie.At(true, true, 830 + ms, 9000, ms);
+                Check(Render(dot, hop) == Render(exact, hop), "Missing frame in live midnight animation");
+            }
             foreach (bool expanded in new[] { true, false }) {
                 Render(dot, Blossie.At(expanded, true, 12000, 100, -1));
                 var loop = Blossie.At(expanded, true, 12000, 1170, -1);
@@ -58,6 +88,6 @@ static class MotionTest
             // Disposing with a pending decode must not dispose the worker's bitmap.
             Render(dot, Blossie.At(true, true, 12000, 20, -1));
         }
-        Console.WriteLine("Codex intro, rapid reversals and asynchronous frame handoff passed.");
+        Console.WriteLine("Codex intro, midnight hop, rapid reversals and asynchronous frame handoff passed.");
     }
 }
