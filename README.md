@@ -24,12 +24,12 @@ I made two little desktop widgets to welcome 2027. Clawd watches the year run do
 
 ## Download
 
-Both count down to **January 1, 2027 at midnight in your time zone**. They work offline and don’t need an account.
+Both widgets count down to **midnight on January 1 in your time zone** and automatically start the next countdown each year. They work offline and don’t need an account.
 
 | Edition | macOS 12+ · Apple silicon & Intel | Windows 11 · x64 | Setup & controls |
 | --- | --- | --- | --- |
-| **Claude** · [1.3.0](https://github.com/gggchang4/2027countdown/releases/tag/claude-v1.3.0) | [Download for Mac](https://github.com/gggchang4/2027countdown/releases/download/claude-v1.3.0/Countdown2027-macOS-universal.zip) | [Download for Windows](https://github.com/gggchang4/2027countdown/releases/download/claude-v1.3.0/Countdown2027-Windows-x64.zip) | [Claude guide](editions/claude/) |
-| **Codex** · [1.2.0](https://github.com/gggchang4/2027countdown/releases/tag/codex-v1.2.0) | [Download for Mac](https://github.com/gggchang4/2027countdown/releases/download/codex-v1.2.0/Countdown2027-Codex-macOS-universal.zip) | [Download for Windows](https://github.com/gggchang4/2027countdown/releases/download/codex-v1.2.0/Countdown2027-Codex-Windows-x64.zip) | [Codex guide](editions/codex/) |
+| **Claude** · [1.4.0](https://github.com/gggchang4/2027countdown/releases/tag/claude-v1.4.0) | [Download for Mac](https://github.com/gggchang4/2027countdown/releases/download/claude-v1.4.0/Countdown2027-macOS-universal.zip) | [Download for Windows](https://github.com/gggchang4/2027countdown/releases/download/claude-v1.4.0/Countdown2027-Windows-x64.zip) | [Claude guide](editions/claude/) |
+| **Codex** · [1.3.0](https://github.com/gggchang4/2027countdown/releases/tag/codex-v1.3.0) | [Download for Mac](https://github.com/gggchang4/2027countdown/releases/download/codex-v1.3.0/Countdown2027-Codex-macOS-universal.zip) | [Download for Windows](https://github.com/gggchang4/2027countdown/releases/download/codex-v1.3.0/Countdown2027-Codex-Windows-x64.zip) | [Codex guide](editions/codex/) |
 
 - **Mac** — Unzip, move the app to **Applications** and open it. Look for a clock or calendar in the menu bar.
 - **Windows** — Choose **Extract All**, open the EXE and press **Win+D** to see your desktop. The controls are also in the notification area.
@@ -49,19 +49,21 @@ The Mac apps are ad hoc signed and unnotarized. The Windows apps are unsigned. E
   </tr>
   <tr>
     <td valign="top">Click the bar or <code>/usage</code> to see what’s left of the month and day. Open <strong>Status</strong> to check the target time and UTC offset.</td>
-    <td valign="top">Click the bubble to reveal all 365 days. Hover over a square to read the date. The next square turns blue at local midnight.</td>
+    <td valign="top">Click the bubble to reveal the year, including February 29 in leap years. Hover over a square to read the date. The next square turns blue at local midnight.</td>
   </tr>
 </table>
 
 ### At midnight
 
-When 2027 arrives in your time zone, Clawd and Dot jump in sync. The fireworks play once for 3.2 seconds. **Happy New Year!** stays on screen, even if you’ve turned animations off.
+As 2027 begins, Clawd and Dot jump together under the fireworks. Both widgets show **Happy New Year!** for 3.2 seconds, then start counting down to **2028**. With animations off, you still get the greeting.
+
+This happens every New Year. If your computer was asleep or the widgets were closed at midnight, they’ll pick up the right countdown when you return.
 
 <p align="center">
   <a href="docs/preview/midnight.gif">
     <picture>
       <source media="(prefers-reduced-motion: reduce)" srcset="docs/preview/midnight.png">
-      <img src="docs/preview/midnight.gif" width="100%" alt="The last three seconds of 2026. Clawd and Dot jump together as the last square lights up and both widgets say Happy New Year!">
+      <img src="docs/preview/midnight.gif" width="100%" alt="Clawd and Dot celebrate the start of 2027, then both widgets begin counting down to 2028.">
     </picture>
   </a>
   <br>

@@ -1,16 +1,16 @@
 # Claude Edition
 
-A small desktop countdown inspired by Claude Code. The bar shows the time **left** in 2026. It shrinks toward zero, and Clawd celebrates when your local clock reaches January 1, 2027.
+A small desktop countdown inspired by Claude Code. The bar shows the time **left** in the year. It shrinks toward zero as New Year’s Day approaches.
 
-**New in 1.3.0** — At local midnight, Clawd [jumps in sync with Dot](../../docs/preview/midnight.gif). The fireworks play once for 3.2 seconds. **Happy New Year!** stays above Clawd, even with animations off.
+**New in 1.4.0** — The countdown now rolls over every year. At local midnight on January 1, 2027, Clawd [jumps in sync with Dot](../../docs/preview/midnight.gif). The terminal shows **Happy New Year!** for 3.2 seconds, then counts down to **2028**. With animations off, you still see the greeting.
 
 ## First launch
 
-Start with the [Claude Edition downloads](https://github.com/gggchang4/2027countdown/releases/tag/claude-v1.3.0). Pick the ZIP for your computer under **Assets**. The two **Source code** files are for developers.
+Start with the [Claude Edition downloads](https://github.com/gggchang4/2027countdown/releases/tag/claude-v1.4.0). Pick the ZIP for your computer under **Assets**. The two **Source code** files are for developers.
 
 ### macOS
 
-1. [Download the universal ZIP](https://github.com/gggchang4/2027countdown/releases/download/claude-v1.3.0/Countdown2027-macOS-universal.zip). The same app runs on Apple silicon and Intel Macs with macOS 12 or later.
+1. [Download the universal ZIP](https://github.com/gggchang4/2027countdown/releases/download/claude-v1.4.0/Countdown2027-macOS-universal.zip). The same app runs on Apple silicon and Intel Macs with macOS 12 or later.
 2. Double-click the ZIP in Finder. Move **2027 Countdown.app** to **Applications** and open it.
 3. Look for the clock in the menu bar. Use it to adjust the widget or quit. The widget lives on the desktop and has no Dock icon.
 
@@ -18,7 +18,7 @@ This build has an ad hoc signature, without Apple Developer ID signing or notari
 
 ### Windows
 
-1. [Download the Windows x64 ZIP](https://github.com/gggchang4/2027countdown/releases/download/claude-v1.3.0/Countdown2027-Windows-x64.zip). Use Windows 11 x64 with the Explorer desktop and .NET Framework 4.8 or later.
+1. [Download the Windows x64 ZIP](https://github.com/gggchang4/2027countdown/releases/download/claude-v1.4.0/Countdown2027-Windows-x64.zip). Use Windows 11 x64 with the Explorer desktop and .NET Framework 4.8 or later.
 2. Right-click the ZIP, choose **Extract All**, then double-click **2027.exe** in the extracted folder. Keep the file wherever you like.
 3. Press **Win+D** to see the desktop. Right-click the clock in the notification area for settings and **Exit**. If needed, expand the hidden icons.
 
@@ -27,7 +27,7 @@ The executable is unsigned. If Windows shows an unknown-publisher warning, check
 <details>
 <summary>Verify a download</summary>
 
-Compare the SHA-256 for the ZIP with the corresponding line in [SHA256SUMS.txt](https://github.com/gggchang4/2027countdown/releases/download/claude-v1.3.0/SHA256SUMS.txt). If the values differ, discard the file.
+Compare the SHA-256 for the ZIP with the corresponding line in [SHA256SUMS.txt](https://github.com/gggchang4/2027countdown/releases/download/claude-v1.4.0/SHA256SUMS.txt). If the values differ, discard the file.
 
 In Terminal on macOS, run
 
@@ -56,6 +56,8 @@ The widget starts near the top-right corner of your desktop. Other apps can cove
 ### 2. Explore your remaining time
 
 Click the bar or the **/usage** prompt. The next two rows show the remaining percentages of this month and today. Click again to collapse them. A label of `<0.01%` means there is still time before midnight.
+
+Every January 1, the bars start fresh for the year, month and day. The year bar covers all 366 days in leap years. If the widget was closed at midnight, it shows the current countdown when you open it.
 
 <img src="preview/expanded.png" width="544" alt="Windows widget showing the year, month and day rows">
 
@@ -101,4 +103,4 @@ Preferences stay on your computer in macOS UserDefaults or `%LOCALAPPDATA%\Count
 
 This is an independent fan project. Claude and Clawd belong to Anthropic.
 
-[2027 Countdown](../../) · [Codex Edition](../codex/) · [Previous release (1.2.0)](https://github.com/gggchang4/2027countdown/releases/tag/claude-v1.2.0)
+[2027 Countdown](../../) · [Codex Edition](../codex/) · [Previous release (1.3.0)](https://github.com/gggchang4/2027countdown/releases/tag/claude-v1.3.0) · [1.2.0](https://github.com/gggchang4/2027countdown/releases/tag/claude-v1.2.0)
